@@ -1,7 +1,16 @@
 const input   = document.getElementById('q');
 const results = document.getElementById('results');
 const detail  = document.getElementById('detail');
+const errorBanner = document.getElementById('error-banner');
 let timer;
+let errorTimer;
+
+function showError(msg) {
+  clearTimeout(errorTimer);
+  errorBanner.textContent = msg;
+  errorBanner.hidden = false;
+  errorTimer = setTimeout(() => { errorBanner.hidden = true; }, 5000);
+}
 
 input.addEventListener('input', () => {
   clearTimeout(timer);
@@ -17,10 +26,11 @@ async function search() {
 
   try {
     const res = await fetch(`/search?q=${encodeURIComponent(q)}`);
-    if (!res.ok) return;
+    if (!res.ok) { showError(`Search failed (${res.status})`); return; }
     const { data } = await res.json();
     renderResults(data ?? []);
   } catch (e) {
+    showError('Search failed. Please try again.');
     console.error('search failed', e);
   }
 }
@@ -50,10 +60,11 @@ function renderResults(recipes) {
 async function showRecipe(id) {
   try {
     const res = await fetch(`/recipe/${id}`);
-    if (!res.ok) return;
+    if (!res.ok) { showError(`Could not load recipe (${res.status})`); return; }
     const { data } = await res.json();
     renderDetail(data);
   } catch (e) {
+    showError('Could not load recipe. Please try again.');
     console.error('fetch recipe failed', e);
   }
 }
