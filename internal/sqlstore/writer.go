@@ -19,7 +19,7 @@ func NewSQLWriter(db *sql.DB) *sqlWriter {
 	return &sqlWriter{db: db}
 }
 
-func (w *sqlWriter) Save(ctx context.Context, r domain.Recipe, sourceURL string) (bool, error) {
+func (w *sqlWriter) Save(ctx context.Context, r domain.Recipe) (bool, error) {
 	tx, err := w.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("begin transaction: %w", err)
@@ -28,7 +28,8 @@ func (w *sqlWriter) Save(ctx context.Context, r domain.Recipe, sourceURL string)
 
 	result, err := tx.ExecContext(ctx, createRecipeQuery,
 		sql.Named("name", r.Name),
-		sql.Named("source_url", sourceURL),
+		sql.Named("source_url", r.SourceURL),
+		sql.Named("scraped_at", r.ScrapedAt),
 	)
 	if err != nil {
 		var sqlErr *sqlite.Error

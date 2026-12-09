@@ -12,8 +12,11 @@ var m001 string
 //go:embed 002_add_indexes_and_scrape_jobs.sql
 var m002 string
 
-// SCHEMA is the full combined schema, kept for callers that apply it directly.
-var SCHEMA = m001 + "\n" + m002
+//go:embed 003_add_scraped_at_to_recipes.sql
+var m003 string
+
+// Schema returns the full combined schema for callers that apply it directly.
+func Schema() string { return m001 + "\n" + m002 + "\n" + m003 }
 
 type migration struct {
 	version int
@@ -23,6 +26,7 @@ type migration struct {
 var all = []migration{
 	{1, m001},
 	{2, m002},
+	{3, m003},
 }
 
 // Run creates the schema_migrations table if needed, bootstraps pre-migration

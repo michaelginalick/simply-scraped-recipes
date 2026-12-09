@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/michaelginalick/recipe-app/internal/domain"
 	"github.com/michaelginalick/recipe-app/internal/links"
@@ -19,7 +20,7 @@ type linkFetcher interface {
 
 // RecipeStore persists recipes; a duplicate name is a no-op.
 type RecipeStore interface {
-	Save(ctx context.Context, r domain.Recipe, sourceURL string) (bool, error)
+	Save(ctx context.Context, r domain.Recipe) (bool, error)
 }
 
 const (
@@ -209,7 +210,10 @@ func (app *Application) saveRecipe(ctx context.Context, recipe domain.Recipe, so
 		return ErrRecipeNameMissing
 	}
 
-	isNew, err := app.store.Save(ctx, recipe, sourceURL)
+	recipe.SourceURL = sourceURL
+	recipe.ScrapedAt = time.Now()
+
+	isNew, err := app.store.Save(ctx, recipe)
 	if err != nil {
 		slog.Error("error saving recipe", "error", err)
 		return err

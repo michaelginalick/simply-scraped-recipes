@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/michaelginalick/recipe-app/internal/domain"
 	"github.com/michaelginalick/recipe-app/migrations"
@@ -22,7 +23,7 @@ func newTestDB(t *testing.T) *sql.DB {
 
 	db.SetMaxOpenConns(1)
 
-	if _, err := db.Exec(migrations.SCHEMA); err != nil {
+	if _, err := db.Exec(migrations.Schema()); err != nil {
 		t.Fatalf("apply schema: %v", err)
 	}
 
@@ -34,7 +35,7 @@ func seedRecipe(t *testing.T, db *sql.DB, r domain.Recipe) int64 {
 	t.Helper()
 
 	w := NewSQLWriter(db)
-	if _, err := w.Save(context.Background(), r, ""); err != nil {
+	if _, err := w.Save(context.Background(), r); err != nil {
 		t.Fatalf("seed recipe: %v", err)
 	}
 
@@ -56,7 +57,7 @@ func TestSQLWriter_Save(t *testing.T) {
 		Instructions: []domain.Instruction{{Step: "Boil water."}, {Step: "Cook pasta."}},
 	}
 
-	isNew, err := w.Save(context.Background(), r, "https://example.com/pasta")
+	isNew, err := w.Save(context.Background(), r)
 	if err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -72,16 +73,49 @@ func TestSQLWriter_Save_Duplicate(t *testing.T) {
 
 	r := domain.Recipe{Name: "Pasta"}
 
-	if _, err := w.Save(context.Background(), r, ""); err != nil {
+	if _, err := w.Save(context.Background(), r); err != nil {
 		t.Fatalf("first insert: %v", err)
 	}
 
-	isNew, err := w.Save(context.Background(), r, "")
+	isNew, err := w.Save(context.Background(), r)
 	if err != nil {
 		t.Fatalf("second insert: %v", err)
 	}
 	if isNew {
 		t.Error("got isNew=true, want false for duplicate")
+	}
+}
+
+func TestSQLWriter_Save_PersistsSourceURLAndScrapedAt(t *testing.T) {
+	t.Parallel()
+	db := newTestDB(t)
+	w := NewSQLWriter(db)
+
+	scrapedAt := time.Now().UTC().Truncate(time.Second)
+	r := domain.Recipe{
+		Name:      "Pasta",
+		SourceURL: "https://example.com/pasta",
+		ScrapedAt: scrapedAt,
+	}
+
+	if _, err := w.Save(context.Background(), r); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	var gotURL string
+	var gotScrapedAt time.Time
+	err := db.QueryRow(`SELECT source_url, scraped_at FROM recipes WHERE name = ?`, r.Name).
+		Scan(&gotURL, &gotScrapedAt)
+	if err != nil {
+		t.Fatalf("query: %v", err)
+	}
+
+	if gotURL != r.SourceURL {
+		t.Errorf("source_url: got %q, want %q", gotURL, r.SourceURL)
+	}
+
+	if !gotScrapedAt.UTC().Truncate(time.Second).Equal(scrapedAt) {
+		t.Errorf("scraped_at: got %v, want %v", gotScrapedAt, scrapedAt)
 	}
 }
 

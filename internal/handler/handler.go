@@ -16,7 +16,7 @@ import (
 )
 
 type RecipeWriter interface {
-	Save(ctx context.Context, r d.Recipe, sourceURL string) (bool, error)
+	Save(ctx context.Context, r d.Recipe) (bool, error)
 }
 
 type RecipeReader interface {
@@ -82,7 +82,7 @@ func CreateHandler(writer RecipeWriter) http.HandlerFunc {
 			return
 		}
 
-		isNew, err := writer.Save(r.Context(), req.ToDomain(), "")
+		isNew, err := writer.Save(r.Context(), req.ToDomain())
 		if err != nil {
 			if errors.Is(err, d.ErrAlreadyExists) {
 				http.Error(w, "recipe already exists", http.StatusConflict)

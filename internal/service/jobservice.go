@@ -24,7 +24,7 @@ type jobStore interface {
 
 // RecipeStore persists recipes; a duplicate name is a no-op.
 type RecipeStore interface {
-	Save(ctx context.Context, r domain.Recipe, sourceURL string) (bool, error)
+	Save(ctx context.Context, r domain.Recipe) (bool, error)
 }
 
 type jobService struct {

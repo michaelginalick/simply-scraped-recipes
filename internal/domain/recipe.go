@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"time"
 )
 
 var (
@@ -18,6 +19,10 @@ type Recipe struct {
 	Name         string
 	Ingredients  []Ingredient
 	Instructions []Instruction
+	// SourceURL is the URL from which this recipe was scraped.
+	SourceURL string
+	// ScrapedAt is the time at which this recipe was scraped.
+	ScrapedAt time.Time
 }
 
 type Ingredient struct {

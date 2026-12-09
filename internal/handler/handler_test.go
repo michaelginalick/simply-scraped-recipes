@@ -37,7 +37,7 @@ type stubWriter struct {
 	err   error
 }
 
-func (s stubWriter) Save(_ context.Context, _ d.Recipe, _ string) (bool, error) {
+func (s stubWriter) Save(_ context.Context, _ d.Recipe) (bool, error) {
 	return s.isNew, s.err
 }
 
