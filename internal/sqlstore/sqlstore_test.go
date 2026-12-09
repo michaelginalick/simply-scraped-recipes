@@ -86,6 +86,27 @@ func TestSQLWriter_Save_Duplicate(t *testing.T) {
 	}
 }
 
+func TestSQLWriter_Save_DuplicateSourceURL(t *testing.T) {
+	t.Parallel()
+	db := newTestDB(t)
+	w := NewSQLWriter(db)
+
+	url := "https://example.com/pasta"
+
+	if _, err := w.Save(context.Background(), domain.Recipe{Name: "Pasta", SourceURL: url}); err != nil {
+		t.Fatalf("first Save: %v", err)
+	}
+
+	isNew, err := w.Save(context.Background(), domain.Recipe{Name: "Different Pasta", SourceURL: url})
+	if err != nil {
+		t.Fatalf("second Save: %v", err)
+	}
+
+	if isNew {
+		t.Error("got isNew=true, want false for duplicate source_url")
+	}
+}
+
 func TestSQLWriter_Save_PersistsSourceURLAndScrapedAt(t *testing.T) {
 	t.Parallel()
 	db := newTestDB(t)
