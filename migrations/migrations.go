@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"fmt"
+	"strings"
 )
 
 //go:embed 001_initial.sql
@@ -15,8 +16,8 @@ var m002 string
 //go:embed 003_add_scraped_at_to_recipes.sql
 var m003 string
 
-// Schema returns the full combined schema for callers that apply it directly.
-func Schema() string { return m001 + "\n" + m002 + "\n" + m003 }
+//go:embed 004_add_unique_source_url.sql
+var m004 string
 
 type migration struct {
 	version int
@@ -27,6 +28,16 @@ var all = []migration{
 	{1, m001},
 	{2, m002},
 	{3, m003},
+	{4, m004},
+}
+
+// Schema returns the full combined schema for callers that apply it directly.
+func Schema() string {
+	parts := make([]string, len(all))
+	for i, m := range all {
+		parts[i] = m.sql
+	}
+	return strings.Join(parts, "\n")
 }
 
 // Run creates the schema_migrations table if needed, bootstraps pre-migration
