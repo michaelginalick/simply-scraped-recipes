@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	d "github.com/michaelginalick/recipe-app/internal/domain"
 	"github.com/michaelginalick/recipe-app/internal/dto"
@@ -82,7 +83,10 @@ func CreateHandler(writer RecipeWriter) http.HandlerFunc {
 			return
 		}
 
-		isNew, err := writer.Save(r.Context(), req.ToDomain())
+		recipe := req.ToDomain()
+		recipe.ScrapedAt = time.Now()
+
+		isNew, err := writer.Save(r.Context(), recipe)
 		if err != nil {
 			if errors.Is(err, d.ErrAlreadyExists) {
 				http.Error(w, "recipe already exists", http.StatusConflict)
