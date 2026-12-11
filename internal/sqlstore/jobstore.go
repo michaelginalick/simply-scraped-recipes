@@ -29,14 +29,18 @@ func (s *sqlJobStore) InsertJob(ctx context.Context, rawURL, rootHost string) (s
 		if errors.As(err, &sqlErr) && sqlErr.Code() == lib.SQLITE_CONSTRAINT_UNIQUE {
 			return "", domain.ErrJobAlreadyExists
 		}
+
 		return "", fmt.Errorf("insert job: %w", err)
 	}
+
 	id, err := result.LastInsertId()
 	if err != nil {
 		return "", fmt.Errorf("insert job: last insert id: %w", err)
 	}
+
 	return fmt.Sprintf("%d", id), nil
 }
+
 
 func (s *sqlJobStore) PromoteAndGetJob(ctx context.Context, maxJobs int) (*domain.Job, error) {
 	var job domain.Job
@@ -47,8 +51,10 @@ func (s *sqlJobStore) PromoteAndGetJob(ctx context.Context, maxJobs int) (*domai
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
+
 		return nil, fmt.Errorf("promote job: %w", err)
 	}
+
 	job.ID = fmt.Sprintf("%d", idInt)
 	return &job, nil
 }
@@ -60,6 +66,7 @@ func (s *sqlJobStore) CompleteJob(ctx context.Context, id, errMsg string) error 
 		status = domain.JobStatusError
 		msg = &errMsg
 	}
+
 	_, err := s.db.ExecContext(ctx, completeJobQuery,
 		sql.Named("id", id),
 		sql.Named("status", status.String()),
