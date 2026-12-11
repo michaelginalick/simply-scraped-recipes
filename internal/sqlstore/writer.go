@@ -36,6 +36,7 @@ func (w *sqlWriter) Save(ctx context.Context, r domain.Recipe) (bool, error) {
 		if errors.As(err, &sqlErr) && sqlErr.Code() == lib.SQLITE_CONSTRAINT_UNIQUE {
 			return false, domain.ErrAlreadyExists
 		}
+
 		return false, fmt.Errorf("insert recipe: %w", err)
 	}
 
