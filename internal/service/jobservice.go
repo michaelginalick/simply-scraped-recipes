@@ -49,6 +49,7 @@ func (js *jobService) Submit(ctx context.Context, rawURL string) (string, error)
 	if err != nil {
 		return "", err
 	}
+
 	id, err := js.store.InsertJob(ctx, rawURL, u.Host)
 	if err != nil {
 		return "", err

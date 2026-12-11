@@ -27,3 +27,4 @@ WHERE status = 'running'
 SELECT id, url, root_host, status, created_at, started_at, completed_at, error_msg
 FROM scrape_jobs
 WHERE id = @id
+

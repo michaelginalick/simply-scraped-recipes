@@ -19,6 +19,9 @@ var m003 string
 //go:embed 004_add_unique_source_url.sql
 var m004 string
 
+//go:embed 005_scrape_jobs_url_not_unique.sql
+var m005 string
+
 type migration struct {
 	version int
 	sql     string
@@ -29,6 +32,7 @@ var all = []migration{
 	{2, m002},
 	{3, m003},
 	{4, m004},
+	{5, m005},
 }
 
 // Schema returns the full combined schema for callers that apply it directly.

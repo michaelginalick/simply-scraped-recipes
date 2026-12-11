@@ -283,7 +283,8 @@ func TestSQLJobStore_InsertJob(t *testing.T) {
 	}
 }
 
-func TestSQLJobStore_InsertJob_Duplicate(t *testing.T) {
+func TestSQLJobStore_InsertJob_BlocksActiveDuplicate(t *testing.T) {
+	t.Parallel()
 	db := newTestDB(t)
 	js := NewSQLJobStore(db)
 
@@ -291,9 +292,27 @@ func TestSQLJobStore_InsertJob_Duplicate(t *testing.T) {
 
 	_, err := js.InsertJob(context.Background(), "https://example.com", "example.com")
 	if !errors.Is(err, domain.ErrJobAlreadyExists) {
-		t.Errorf("got %v, want ErrJobAlreadyExists", err)
+		t.Errorf("got %v, want ErrJobAlreadyExists for active duplicate", err)
 	}
 }
+
+func TestSQLJobStore_InsertJob_AllowsResubmitAfterComplete(t *testing.T) {
+	t.Parallel()
+	db := newTestDB(t)
+	js := NewSQLJobStore(db)
+
+	id := seedJob(t, js, "https://example.com", "example.com")
+
+	if err := js.CompleteJob(context.Background(), id, ""); err != nil {
+		t.Fatalf("CompleteJob: %v", err)
+	}
+
+	_, err := js.InsertJob(context.Background(), "https://example.com", "example.com")
+	if err != nil {
+		t.Errorf("got %v, want no error for resubmit after completion", err)
+	}
+}
+
 
 func TestSQLReader_GetJob(t *testing.T) {
 	t.Parallel()
