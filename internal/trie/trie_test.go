@@ -105,6 +105,30 @@ func TestSearch_Deduplication(t *testing.T) {
 	}
 }
 
+// A recipe indexed via both its name and ingredient words (two Insert calls
+// with the same id) must appear once in results.
+func TestSearch_DeduplicationAcrossInserts(t *testing.T) {
+	t.Parallel()
+	tr := trie.New()
+	tr.Insert("1", "Pasta Bake")      // indexes "pasta", "bake"
+	tr.Insert("1", "tomato basil")    // indexes "tomato", "basil" under same id
+	got := tr.Search("basi")          // matches "basil" (exact prefix)
+	if len(got) != 1 || got[0].ID != "1" {
+		t.Fatalf("want exactly one result for recipe 1, got %v", got)
+	}
+}
+
+// Zero-value Trie must not panic on Insert or Search.
+func TestTrie_ZeroValue(t *testing.T) {
+	t.Parallel()
+	var tr trie.Trie
+	tr.Insert("1", "Chocolate Cake")
+	got := tr.Search("choc")
+	if len(got) != 1 || got[0].ID != "1" {
+		t.Fatalf("want [{1 Chocolate Cake}], got %v", got)
+	}
+}
+
 // Exact match (dist=0) must come before 1-edit match in results.
 func TestSearch_EditDistanceOrdering(t *testing.T) {
 	t.Parallel()

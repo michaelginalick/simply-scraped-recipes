@@ -7,7 +7,9 @@ import (
 
 // Suggestion is a recipe search result containing its unique ID and display name.
 type Suggestion struct {
-	ID   string
+	// ID is the unique identifier of the recipe.
+	ID string
+	// Name is the human-readable display name of the recipe.
 	Name string
 }
 
@@ -21,6 +23,7 @@ func newNode() *node {
 }
 
 // Trie is an in-memory prefix index with fuzzy (Levenshtein) search.
+// Its zero value is safe to use; New is provided as a convenience constructor.
 type Trie struct {
 	root *node
 }
@@ -33,6 +36,7 @@ func New() *Trie {
 func tokenize(name string) []string {
 	var words []string
 	var buf []rune
+
 	for _, r := range name {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			buf = append(buf, unicode.ToLower(r))
@@ -41,16 +45,27 @@ func tokenize(name string) []string {
 			buf = buf[:0]
 		}
 	}
+
 	if len(buf) > 0 {
 		words = append(words, string(buf))
 	}
+
 	return words
 }
 
 // Insert indexes every word in name under id. Words are split on
-// non-letter/non-digit boundaries and stored lowercased.
+// non-letter/non-digit boundaries and stored lowercased. Calling Insert
+// multiple times with the same id (e.g. once for the recipe name and once
+// for ingredient words) is the intended way to broaden search coverage;
+// Search deduplicates by id, keeping the lowest edit distance across all
+// indexed words.
 func (t *Trie) Insert(id, name string) {
+	if t.root == nil {
+		t.root = newNode()
+	}
+
 	s := &Suggestion{ID: id, Name: name}
+
 	for _, word := range tokenize(name) {
 		cur := t.root
 		for _, r := range word {
@@ -76,10 +91,12 @@ func maxEdits(prefixLen int) int {
 
 // Search returns suggestions whose indexed words have a prefix within
 // Levenshtein tolerance of prefix: len<4 → 0 edits, len 4-7 → 1 edit,
-// len ≥8 → 2 edits. Results are deduplicated by ID, ordered by ascending
-// edit distance, and capped at 100. Empty prefix returns an empty slice.
+// len ≥8 → 2 edits. Results are deduplicated by ID (keeping the entry
+// with the lowest edit distance), ordered by edit distance ascending with
+// name as a tie-breaker, and capped at 100. Empty prefix returns an empty
+// slice.
 func (t *Trie) Search(prefix string) []Suggestion {
-	if prefix == "" {
+	if t.root == nil || prefix == "" {
 		return []Suggestion{}
 	}
 
@@ -87,6 +104,7 @@ func (t *Trie) Search(prefix string) []Suggestion {
 	for i, r := range runes {
 		runes[i] = unicode.ToLower(r)
 	}
+
 	maxDist := maxEdits(len(runes))
 
 	// initialRow[i] = dp[i][0] = i: cost of deleting i query chars vs empty path
@@ -131,6 +149,7 @@ func (t *Trie) Search(prefix string) []Suggestion {
 				minVal = v
 			}
 		}
+
 		if minVal > maxDist {
 			return
 		}
@@ -143,7 +162,7 @@ func (t *Trie) Search(prefix string) []Suggestion {
 				if runes[j-1] == c {
 					cost = 0
 				}
-				newRow[j] = min(row[j]+1, min(newRow[j-1]+1, row[j-1]+cost))
+				newRow[j] = min(row[j]+1, newRow[j-1]+1, row[j-1]+cost)
 			}
 			dfs(child, newRow, depth+1)
 		}
@@ -161,6 +180,7 @@ func (t *Trie) Search(prefix string) []Suggestion {
 		}
 		return results[i].s.Name < results[j].s.Name
 	})
+
 	if len(results) > 100 {
 		results = results[:100]
 	}
@@ -169,5 +189,6 @@ func (t *Trie) Search(prefix string) []Suggestion {
 	for i, e := range results {
 		out[i] = *e.s
 	}
+
 	return out
 }
