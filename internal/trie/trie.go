@@ -5,6 +5,67 @@ import (
 	"unicode"
 )
 
+const (
+	// DefaultResultCap is the maximum number of results Search returns.
+	DefaultResultCap = 100
+	// DefaultOneTierThreshold is the minimum prefix length at which one edit is
+	// tolerated; prefixes shorter than this require an exact match.
+	DefaultOneTierThreshold = 4
+	// DefaultTwoTierThreshold is the maximum prefix length at which one edit is
+	// tolerated; prefixes longer than this allow two edits.
+	DefaultTwoTierThreshold = 7
+)
+
+// Option configures a Trie constructed by New.
+type Option func(*options)
+
+// WithResultCap sets the maximum number of results returned by Search.
+func WithResultCap(n int) Option {
+	return func(o *options) { o.resultCap = n }
+}
+
+// WithOneTierThreshold sets the minimum prefix length at which one edit is
+// tolerated. Prefix lengths below this require an exact match.
+func WithOneTierThreshold(n int) Option {
+	return func(o *options) { o.oneTierThreshold = n }
+}
+
+// WithTwoTierThreshold sets the maximum prefix length at which one edit is
+// tolerated. Prefix lengths above this allow two edits.
+func WithTwoTierThreshold(n int) Option {
+	return func(o *options) { o.twoTierThreshold = n }
+}
+
+type options struct {
+	resultCap        int
+	oneTierThreshold int
+	twoTierThreshold int
+}
+
+// effective* methods fall back to package defaults so that the zero-value
+// Trie behaves identically to New() with no options.
+
+func (o options) effectiveResultCap() int {
+	if o.resultCap == 0 {
+		return DefaultResultCap
+	}
+	return o.resultCap
+}
+
+func (o options) effectiveOneTierThreshold() int {
+	if o.oneTierThreshold == 0 {
+		return DefaultOneTierThreshold
+	}
+	return o.oneTierThreshold
+}
+
+func (o options) effectiveTwoTierThreshold() int {
+	if o.twoTierThreshold == 0 {
+		return DefaultTwoTierThreshold
+	}
+	return o.twoTierThreshold
+}
+
 // Suggestion is a recipe search result containing its unique ID and display name.
 type Suggestion struct {
 	// ID is the unique identifier of the recipe.
@@ -23,14 +84,25 @@ func newNode() *node {
 }
 
 // Trie is an in-memory prefix index with fuzzy (Levenshtein) search.
-// Its zero value is safe to use; New is provided as a convenience constructor.
+// Its zero value is safe to use with the package defaults; New is provided
+// as a convenience constructor and to apply Option values.
 type Trie struct {
 	root *node
+	opts options
 }
 
-// New returns an empty Trie ready for Insert and Search calls.
-func New() *Trie {
-	return &Trie{root: newNode()}
+// New returns an empty Trie. Pass Option values to override the default
+// tolerances or the result cap.
+func New(opts ...Option) *Trie {
+	o := options{
+		resultCap:        DefaultResultCap,
+		oneTierThreshold: DefaultOneTierThreshold,
+		twoTierThreshold: DefaultTwoTierThreshold,
+	}
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return &Trie{root: newNode(), opts: o}
 }
 
 func tokenize(name string) []string {
@@ -78,11 +150,11 @@ func (t *Trie) Insert(id, name string) {
 	}
 }
 
-func maxEdits(prefixLen int) int {
+func (t *Trie) maxEdits(prefixLen int) int {
 	switch {
-	case prefixLen < 4:
+	case prefixLen < t.opts.effectiveOneTierThreshold():
 		return 0
-	case prefixLen <= 7:
+	case prefixLen <= t.opts.effectiveTwoTierThreshold():
 		return 1
 	default:
 		return 2
@@ -90,11 +162,13 @@ func maxEdits(prefixLen int) int {
 }
 
 // Search returns suggestions whose indexed words have a prefix within
-// Levenshtein tolerance of prefix: len<4 → 0 edits, len 4-7 → 1 edit,
-// len ≥8 → 2 edits. Results are deduplicated by ID (keeping the entry
-// with the lowest edit distance), ordered by edit distance ascending with
-// name as a tie-breaker, and capped at 100. Empty prefix returns an empty
-// slice.
+// Levenshtein tolerance of prefix. Tolerance tiers are governed by
+// DefaultOneTierThreshold and DefaultTwoTierThreshold (overridable via
+// WithOneTierThreshold/WithTwoTierThreshold). Results are deduplicated by
+// ID (keeping the entry with the lowest edit distance), ordered by edit
+// distance ascending with name as a tie-breaker, and capped at
+// DefaultResultCap (overridable via WithResultCap). Empty prefix returns
+// an empty slice.
 func (t *Trie) Search(prefix string) []Suggestion {
 	if t.root == nil || prefix == "" {
 		return []Suggestion{}
@@ -105,7 +179,8 @@ func (t *Trie) Search(prefix string) []Suggestion {
 		runes[i] = unicode.ToLower(r)
 	}
 
-	maxDist := maxEdits(len(runes))
+	maxDist := t.maxEdits(len(runes))
+	resultCap := t.opts.effectiveResultCap()
 
 	// initialRow[i] = dp[i][0] = i: cost of deleting i query chars vs empty path
 	initialRow := make([]int, len(runes)+1)
@@ -181,8 +256,8 @@ func (t *Trie) Search(prefix string) []Suggestion {
 		return results[i].s.Name < results[j].s.Name
 	})
 
-	if len(results) > 100 {
-		results = results[:100]
+	if len(results) > resultCap {
+		results = results[:resultCap]
 	}
 
 	out := make([]Suggestion, len(results))

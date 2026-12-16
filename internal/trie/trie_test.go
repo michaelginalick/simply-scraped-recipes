@@ -118,6 +118,46 @@ func TestSearch_DeduplicationAcrossInserts(t *testing.T) {
 	}
 }
 
+// WithResultCap must limit results to the requested count.
+func TestNew_WithResultCap(t *testing.T) {
+	t.Parallel()
+	tr := trie.New(trie.WithResultCap(5))
+	for i := range 20 {
+		tr.Insert(fmt.Sprintf("%d", i), fmt.Sprintf("Apple %d Recipe", i))
+	}
+	got := tr.Search("apple")
+	if len(got) != 5 {
+		t.Fatalf("want 5 results with custom cap, got %d", len(got))
+	}
+}
+
+// WithOneTierThreshold raises the boundary so a 4-char query requires exact match.
+func TestNew_WithOneTierThreshold(t *testing.T) {
+	t.Parallel()
+	tr := trie.New(trie.WithOneTierThreshold(6))
+	tr.Insert("1", "Chip Dip")
+	// "chop" is len=4, which is below the new threshold of 6 → 0 edits allowed.
+	got := tr.Search("chop")
+	if len(got) != 0 {
+		t.Fatalf("want no results when threshold raised to 6, got %v", got)
+	}
+}
+
+// WithTwoTierThreshold lowers the boundary so a prefix that would normally be
+// in the 1-edit tier is promoted to 2-edit tolerance.
+func TestNew_WithTwoTierThreshold(t *testing.T) {
+	t.Parallel()
+	// Lower threshold to 4: prefix len=5 falls into the 2-edit tier.
+	// With the default of 7, len=5 is a 1-edit tier so "cxops" (2 subs from
+	// "chips": x≠h, o≠i) would not match.
+	tr := trie.New(trie.WithTwoTierThreshold(4))
+	tr.Insert("1", "Chips")
+	got := tr.Search("cxops")
+	if len(got) != 1 || got[0].ID != "1" {
+		t.Fatalf("want recipe 1 with lowered two-tier threshold, got %v", got)
+	}
+}
+
 // Zero-value Trie must not panic on Insert or Search.
 func TestTrie_ZeroValue(t *testing.T) {
 	t.Parallel()
