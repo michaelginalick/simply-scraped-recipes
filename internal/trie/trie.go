@@ -17,53 +17,23 @@ const (
 )
 
 // Option configures a Trie constructed by New.
-type Option func(*options)
+type Option func(*Trie)
 
 // WithResultCap sets the maximum number of results returned by Search.
 func WithResultCap(n int) Option {
-	return func(o *options) { o.resultCap = n }
+	return func(t *Trie) { t.resultCap = n }
 }
 
 // WithOneTierThreshold sets the minimum prefix length at which one edit is
 // tolerated. Prefix lengths below this require an exact match.
 func WithOneTierThreshold(n int) Option {
-	return func(o *options) { o.oneTierThreshold = n }
+	return func(t *Trie) { t.oneTierThreshold = n }
 }
 
 // WithTwoTierThreshold sets the maximum prefix length at which one edit is
 // tolerated. Prefix lengths above this allow two edits.
 func WithTwoTierThreshold(n int) Option {
-	return func(o *options) { o.twoTierThreshold = n }
-}
-
-type options struct {
-	resultCap        int
-	oneTierThreshold int
-	twoTierThreshold int
-}
-
-// effective* methods fall back to package defaults so that the zero-value
-// Trie behaves identically to New() with no options.
-
-func (o options) effectiveResultCap() int {
-	if o.resultCap == 0 {
-		return DefaultResultCap
-	}
-	return o.resultCap
-}
-
-func (o options) effectiveOneTierThreshold() int {
-	if o.oneTierThreshold == 0 {
-		return DefaultOneTierThreshold
-	}
-	return o.oneTierThreshold
-}
-
-func (o options) effectiveTwoTierThreshold() int {
-	if o.twoTierThreshold == 0 {
-		return DefaultTwoTierThreshold
-	}
-	return o.twoTierThreshold
+	return func(t *Trie) { t.twoTierThreshold = n }
 }
 
 // Suggestion is a recipe search result containing its unique ID and display name.
@@ -87,22 +57,49 @@ func newNode() *node {
 // Its zero value is safe to use with the package defaults; New is provided
 // as a convenience constructor and to apply Option values.
 type Trie struct {
-	root *node
-	opts options
+	root             *node
+	resultCap        int
+	oneTierThreshold int
+	twoTierThreshold int
 }
 
 // New returns an empty Trie. Pass Option values to override the default
 // tolerances or the result cap.
 func New(opts ...Option) *Trie {
-	o := options{
+	t := &Trie{
+		root:             newNode(),
 		resultCap:        DefaultResultCap,
 		oneTierThreshold: DefaultOneTierThreshold,
 		twoTierThreshold: DefaultTwoTierThreshold,
 	}
 	for _, opt := range opts {
-		opt(&o)
+		opt(t)
 	}
-	return &Trie{root: newNode(), opts: o}
+	return t
+}
+
+// effective* methods fall back to package defaults so that the zero-value
+// Trie behaves identically to New() with no options.
+
+func (t *Trie) effectiveResultCap() int {
+	if t.resultCap == 0 {
+		return DefaultResultCap
+	}
+	return t.resultCap
+}
+
+func (t *Trie) effectiveOneTierThreshold() int {
+	if t.oneTierThreshold == 0 {
+		return DefaultOneTierThreshold
+	}
+	return t.oneTierThreshold
+}
+
+func (t *Trie) effectiveTwoTierThreshold() int {
+	if t.twoTierThreshold == 0 {
+		return DefaultTwoTierThreshold
+	}
+	return t.twoTierThreshold
 }
 
 func tokenize(name string) []string {
@@ -152,9 +149,9 @@ func (t *Trie) Insert(id, name string) {
 
 func (t *Trie) maxEdits(prefixLen int) int {
 	switch {
-	case prefixLen < t.opts.effectiveOneTierThreshold():
+	case prefixLen < t.effectiveOneTierThreshold():
 		return 0
-	case prefixLen <= t.opts.effectiveTwoTierThreshold():
+	case prefixLen <= t.effectiveTwoTierThreshold():
 		return 1
 	default:
 		return 2
@@ -180,7 +177,7 @@ func (t *Trie) Search(prefix string) []Suggestion {
 	}
 
 	maxDist := t.maxEdits(len(runes))
-	resultCap := t.opts.effectiveResultCap()
+	resultCap := t.effectiveResultCap()
 
 	// initialRow[i] = dp[i][0] = i: cost of deleting i query chars vs empty path
 	initialRow := make([]int, len(runes)+1)
