@@ -34,6 +34,10 @@ type JobService interface {
 	Submit(ctx context.Context, rawURL string) (id string, err error)
 }
 
+type Suggester interface {
+	Search(prefix string) []trie.Suggestion
+}
+
 const errMissingQuery = "missing q"
 
 // ftsSpecial matches characters that could alter FTS5 query semantics or cause parse errors.
@@ -158,10 +162,6 @@ func GetJobHandler(reader JobReader) http.HandlerFunc {
 			return
 		}
 	})
-}
-
-type Suggester interface {
-	Search(prefix string) []trie.Suggestion
 }
 
 func SuggestHandler(s Suggester) http.HandlerFunc {

@@ -66,7 +66,7 @@ func main() {
 	jobSvc := service.NewJobService(jobStore, sqlstore.NewSQLWriter(writeDB), maxJobs)
 	jobSvc.Start(context.Background())
 
-	seededTrie, err := buildTrie(reader)
+	recipeTrie, err := buildTrie(reader)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func main() {
 	mux.Handle("POST /recipe", mw.ThenFunc(handler.CreateHandler(recipeWriter)))
 
 	mux.Handle("GET /search", jsonMW.ThenFunc(handler.SearchHandler(reader)))
-	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(seededTrie)))
+	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(recipeTrie)))
 
 	mux.Handle("POST /jobs", jsonMW.ThenFunc(handler.SubmitJobHandler(jobSvc)))
 	mux.Handle("GET /jobs/{id}", jsonMW.ThenFunc(handler.GetJobHandler(reader)))
@@ -138,7 +138,7 @@ func buildTrie(reader *sqlstore.SQLReader) (*trie.Trie, error) {
 		recipeTrie.Insert(rec.ID, rec.Name)
 
 		for _, ing := range rec.Ingredients {
-			recipeTrie.Insert(rec.ID, ing.Name)
+			recipeTrie.InsertAs(rec.ID, ing.Name, rec.Name)
 		}
 	}
 
