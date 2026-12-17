@@ -10,7 +10,7 @@ type RecipeResponse struct {
 	ID           string                `json:"id,omitempty"`
 	Name         string                `json:"name"`
 	SourceURL    string                `json:"source_url,omitempty"`
-	ScrapedAt    time.Time             `json:"scraped_at"`
+	ScrapedAt    *time.Time            `json:"scraped_at,omitempty"`
 	Ingredients  []IngredientResponse  `json:"ingredients"`
 	Instructions []InstructionResponse `json:"instructions"`
 }
@@ -28,7 +28,11 @@ func NewRecipeResponse(id string, rr domain.Recipe) RecipeResponse {
 		ID:        id,
 		Name:      rr.Name,
 		SourceURL: rr.SourceURL,
-		ScrapedAt: rr.ScrapedAt,
+	}
+
+	if !rr.ScrapedAt.IsZero() {
+		t := rr.ScrapedAt
+		resp.ScrapedAt = &t
 	}
 
 	for _, ing := range rr.Ingredients {

@@ -37,21 +37,9 @@ func NewSQLReader(db *sql.DB) *SQLReader {
 	return &SQLReader{db: db}
 }
 
-func (r SQLReader) GetRecipe(ctx context.Context, id string) (domain.Recipe, error) {
-	var name string
-	var sourceURL sql.NullString
-	var scrapedAt sql.NullTime
-	var ings, insts sql.NullString
-
-	err := r.db.QueryRowContext(ctx, getRecipeQuery, sql.Named("id", id)).Scan(&name, &sourceURL, &scrapedAt, &ings, &insts)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return domain.Recipe{}, domain.ErrNotFound
-		}
-		return domain.Recipe{}, fmt.Errorf("get recipe: %w", err)
-	}
-
+func newDBRecipe(name string, sourceURL sql.NullString, scrapedAt sql.NullTime, ings, insts sql.NullString) dbRecipe {
 	row := dbRecipe{name: name}
+
 	if sourceURL.Valid {
 		row.sourceURL = sourceURL.String
 	}
@@ -68,7 +56,24 @@ func (r SQLReader) GetRecipe(ctx context.Context, id string) (domain.Recipe, err
 		row.instructions = strings.Split(insts.String, string(instructionSep))
 	}
 
-	return row.toDomain(), nil
+	return row
+}
+
+func (r SQLReader) GetRecipe(ctx context.Context, id string) (domain.Recipe, error) {
+	var name string
+	var sourceURL sql.NullString
+	var scrapedAt sql.NullTime
+	var ings, insts sql.NullString
+
+	err := r.db.QueryRowContext(ctx, getRecipeQuery, sql.Named("id", id)).Scan(&name, &sourceURL, &scrapedAt, &ings, &insts)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return domain.Recipe{}, domain.ErrNotFound
+		}
+		return domain.Recipe{}, fmt.Errorf("get recipe: %w", err)
+	}
+
+	return newDBRecipe(name, sourceURL, scrapedAt, ings, insts).toDomain(), nil
 }
 
 func (r SQLReader) SearchRecipe(ctx context.Context, queryString string) ([]domain.Recipe, error) {
@@ -91,24 +96,7 @@ func (r SQLReader) SearchRecipe(ctx context.Context, queryString string) ([]doma
 			return nil, fmt.Errorf("scan recipe: %w", err)
 		}
 
-		row := dbRecipe{name: name}
-		if sourceURL.Valid {
-			row.sourceURL = sourceURL.String
-		}
-
-		if scrapedAt.Valid {
-			row.scrapedAt = scrapedAt.Time
-		}
-
-		if ings.Valid {
-			row.ingredients = strings.Split(ings.String, string(ingredientSep))
-		}
-
-		if insts.Valid {
-			row.instructions = strings.Split(insts.String, string(instructionSep))
-		}
-
-		rec := row.toDomain()
+		rec := newDBRecipe(name, sourceURL, scrapedAt, ings, insts).toDomain()
 		rec.ID = fmt.Sprintf("%d", id)
 		result = append(result, rec)
 	}
@@ -143,7 +131,7 @@ func (r SQLReader) AllRecipesForSeed(ctx context.Context) ([]domain.Recipe, erro
 			Name: name,
 		}
 		if ingredients != "" {
-			for _, ing := range strings.Split(ingredients, string(ingredientSep)) {
+			for ing := range strings.SplitSeq(ingredients, string(ingredientSep)) {
 				rec.Ingredients = append(rec.Ingredients, domain.Ingredient{Name: ing})
 			}
 		}
