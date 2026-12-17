@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/michaelginalick/recipe-app/internal/domain"
 )
@@ -20,6 +21,8 @@ const (
 
 type dbRecipe struct {
 	name         string
+	sourceURL    string
+	scrapedAt    time.Time
 	ingredients  []string
 	instructions []string
 }
@@ -36,9 +39,11 @@ func NewSQLReader(db *sql.DB) *SQLReader {
 
 func (r SQLReader) GetRecipe(ctx context.Context, id string) (domain.Recipe, error) {
 	var name string
+	var sourceURL sql.NullString
+	var scrapedAt sql.NullTime
 	var ings, insts sql.NullString
 
-	err := r.db.QueryRowContext(ctx, getRecipeQuery, sql.Named("id", id)).Scan(&name, &ings, &insts)
+	err := r.db.QueryRowContext(ctx, getRecipeQuery, sql.Named("id", id)).Scan(&name, &sourceURL, &scrapedAt, &ings, &insts)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Recipe{}, domain.ErrNotFound
@@ -47,14 +52,21 @@ func (r SQLReader) GetRecipe(ctx context.Context, id string) (domain.Recipe, err
 	}
 
 	row := dbRecipe{name: name}
+	if sourceURL.Valid {
+		row.sourceURL = sourceURL.String
+	}
+
+	if scrapedAt.Valid {
+		row.scrapedAt = scrapedAt.Time
+	}
+
 	if ings.Valid {
 		row.ingredients = strings.Split(ings.String, string(ingredientSep))
 	}
+
 	if insts.Valid {
 		row.instructions = strings.Split(insts.String, string(instructionSep))
 	}
-
-	// domainRecord := domain.NewDomainRecord(row)
 
 	return row.toDomain(), nil
 }
@@ -71,16 +83,27 @@ func (r SQLReader) SearchRecipe(ctx context.Context, queryString string) ([]doma
 	for rows.Next() {
 		var id int64
 		var name string
+		var sourceURL sql.NullString
+		var scrapedAt sql.NullTime
 		var ings, insts sql.NullString
 
-		if err := rows.Scan(&id, &name, &ings, &insts); err != nil {
+		if err := rows.Scan(&id, &name, &sourceURL, &scrapedAt, &ings, &insts); err != nil {
 			return nil, fmt.Errorf("scan recipe: %w", err)
 		}
 
 		row := dbRecipe{name: name}
+		if sourceURL.Valid {
+			row.sourceURL = sourceURL.String
+		}
+
+		if scrapedAt.Valid {
+			row.scrapedAt = scrapedAt.Time
+		}
+
 		if ings.Valid {
 			row.ingredients = strings.Split(ings.String, string(ingredientSep))
 		}
+
 		if insts.Valid {
 			row.instructions = strings.Split(insts.String, string(instructionSep))
 		}
@@ -174,7 +197,11 @@ func (r SQLReader) GetJob(ctx context.Context, id string) (domain.Job, error) {
 }
 
 func (d dbRecipe) toDomain() domain.Recipe {
-	r := domain.Recipe{Name: d.name}
+	r := domain.Recipe{
+		Name:      d.name,
+		SourceURL: d.sourceURL,
+		ScrapedAt: d.scrapedAt,
+	}
 
 	for _, ing := range d.ingredients {
 		r.Ingredients = append(r.Ingredients, domain.Ingredient{Name: ing})

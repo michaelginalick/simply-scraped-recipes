@@ -1,12 +1,16 @@
 package dto
 
 import (
+	"time"
+
 	"github.com/michaelginalick/recipe-app/internal/domain"
 )
 
 type RecipeResponse struct {
 	ID           string                `json:"id,omitempty"`
 	Name         string                `json:"name"`
+	SourceURL    string                `json:"source_url,omitempty"`
+	ScrapedAt    time.Time             `json:"scraped_at"`
 	Ingredients  []IngredientResponse  `json:"ingredients"`
 	Instructions []InstructionResponse `json:"instructions"`
 }
@@ -21,8 +25,10 @@ type InstructionResponse struct {
 
 func NewRecipeResponse(id string, rr domain.Recipe) RecipeResponse {
 	resp := RecipeResponse{
-		ID:   id,
-		Name: rr.Name,
+		ID:        id,
+		Name:      rr.Name,
+		SourceURL: rr.SourceURL,
+		ScrapedAt: rr.ScrapedAt,
 	}
 
 	for _, ing := range rr.Ingredients {

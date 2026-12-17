@@ -188,6 +188,33 @@ func TestSQLReader_GetRecipe(t *testing.T) {
 	}
 }
 
+func TestSQLReader_GetRecipe_ReturnsSourceURLAndScrapedAt(t *testing.T) {
+	t.Parallel()
+	db := newTestDB(t)
+
+	scrapedAt := time.Now().UTC().Truncate(time.Second)
+	r := domain.Recipe{
+		Name:      "Avocado Toast",
+		SourceURL: "https://example.com/avocado-toast",
+		ScrapedAt: scrapedAt,
+	}
+	id := seedRecipe(t, db, r)
+
+	reader := NewSQLReader(db)
+	got, err := reader.GetRecipe(context.Background(), fmt.Sprintf("%d", id))
+	if err != nil {
+		t.Fatalf("GetRecipe: %v", err)
+	}
+
+	if got.SourceURL != r.SourceURL {
+		t.Errorf("source_url: got %q, want %q", got.SourceURL, r.SourceURL)
+	}
+
+	if !got.ScrapedAt.UTC().Truncate(time.Second).Equal(scrapedAt) {
+		t.Errorf("scraped_at: got %v, want %v", got.ScrapedAt, scrapedAt)
+	}
+}
+
 func TestSQLReader_GetRecipe_NotFound(t *testing.T) {
 	db := newTestDB(t)
 	reader := NewSQLReader(db)
@@ -222,6 +249,37 @@ func TestSQLReader_SearchRecipe(t *testing.T) {
 
 	if results[0].Name != "Chocolate Cake" {
 		t.Errorf("got %q, want %q", results[0].Name, "Chocolate Cake")
+	}
+}
+
+func TestSQLReader_SearchRecipe_ReturnsSourceURLAndScrapedAt(t *testing.T) {
+	t.Parallel()
+	db := newTestDB(t)
+
+	scrapedAt := time.Now().UTC().Truncate(time.Second)
+	seedRecipe(t, db, domain.Recipe{
+		Name:        "Lemon Tart",
+		SourceURL:   "https://example.com/lemon-tart",
+		ScrapedAt:   scrapedAt,
+		Ingredients: []domain.Ingredient{{Name: "lemon"}},
+	})
+
+	reader := NewSQLReader(db)
+	results, err := reader.SearchRecipe(context.Background(), "lemon")
+	if err != nil {
+		t.Fatalf("SearchRecipe: %v", err)
+	}
+
+	if len(results) != 1 {
+		t.Fatalf("got %d results, want 1", len(results))
+	}
+
+	if results[0].SourceURL != "https://example.com/lemon-tart" {
+		t.Errorf("source_url: got %q, want %q", results[0].SourceURL, "https://example.com/lemon-tart")
+	}
+
+	if !results[0].ScrapedAt.UTC().Truncate(time.Second).Equal(scrapedAt) {
+		t.Errorf("scraped_at: got %v, want %v", results[0].ScrapedAt, scrapedAt)
 	}
 }
 

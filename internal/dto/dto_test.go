@@ -1,6 +1,30 @@
 package dto
 
-import "testing"
+import (
+	"testing"
+	"time"
+
+	"github.com/michaelginalick/recipe-app/internal/domain"
+)
+
+func TestNewRecipeResponse_ExposesSourceURLAndScrapedAt(t *testing.T) {
+	scrapedAt := time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC)
+	rec := domain.Recipe{
+		Name:      "Pasta",
+		SourceURL: "https://example.com/pasta",
+		ScrapedAt: scrapedAt,
+	}
+
+	resp := NewRecipeResponse("42", rec)
+
+	if resp.SourceURL != "https://example.com/pasta" {
+		t.Errorf("SourceURL: got %q, want %q", resp.SourceURL, "https://example.com/pasta")
+	}
+
+	if !resp.ScrapedAt.Equal(scrapedAt) {
+		t.Errorf("ScrapedAt: got %v, want %v", resp.ScrapedAt, scrapedAt)
+	}
+}
 
 func TestSubmitJobRequest_Validate(t *testing.T) {
 	cases := []struct {
