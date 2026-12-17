@@ -1,6 +1,7 @@
 package trie
 
 import (
+	"fmt"
 	"sort"
 	"unicode"
 )
@@ -54,8 +55,7 @@ func newNode() *node {
 }
 
 // Trie is an in-memory prefix index with fuzzy (Levenshtein) search.
-// Its zero value is safe to use with the package defaults; New is provided
-// as a convenience constructor and to apply Option values.
+// Construct with New; the zero value is not valid.
 type Trie struct {
 	root             *node
 	resultCap        int
@@ -64,8 +64,9 @@ type Trie struct {
 }
 
 // New returns an empty Trie. Pass Option values to override the default
-// tolerances or the result cap.
-func New(opts ...Option) *Trie {
+// tolerances or the result cap. Returns an error if any option produces a
+// non-positive value.
+func New(opts ...Option) (*Trie, error) {
 	t := &Trie{
 		root:             newNode(),
 		resultCap:        DefaultResultCap,
@@ -75,31 +76,16 @@ func New(opts ...Option) *Trie {
 	for _, opt := range opts {
 		opt(t)
 	}
-	return t
-}
-
-// effective* methods fall back to package defaults so that the zero-value
-// Trie behaves identically to New() with no options.
-
-func (t *Trie) effectiveResultCap() int {
-	if t.resultCap == 0 {
-		return DefaultResultCap
+	if t.resultCap <= 0 {
+		return nil, fmt.Errorf("trie: resultCap must be > 0, got %d", t.resultCap)
 	}
-	return t.resultCap
-}
-
-func (t *Trie) effectiveOneTierThreshold() int {
-	if t.oneTierThreshold == 0 {
-		return DefaultOneTierThreshold
+	if t.oneTierThreshold <= 0 {
+		return nil, fmt.Errorf("trie: oneTierThreshold must be > 0, got %d", t.oneTierThreshold)
 	}
-	return t.oneTierThreshold
-}
-
-func (t *Trie) effectiveTwoTierThreshold() int {
-	if t.twoTierThreshold == 0 {
-		return DefaultTwoTierThreshold
+	if t.twoTierThreshold <= 0 {
+		return nil, fmt.Errorf("trie: twoTierThreshold must be > 0, got %d", t.twoTierThreshold)
 	}
-	return t.twoTierThreshold
+	return t, nil
 }
 
 func tokenize(name string) []string {
@@ -129,10 +115,6 @@ func tokenize(name string) []string {
 // Search deduplicates by id, keeping the lowest edit distance across all
 // indexed words.
 func (t *Trie) Insert(id, name string) {
-	if t.root == nil {
-		t.root = newNode()
-	}
-
 	s := &Suggestion{ID: id, Name: name}
 
 	for _, word := range tokenize(name) {
@@ -149,9 +131,9 @@ func (t *Trie) Insert(id, name string) {
 
 func (t *Trie) maxEdits(prefixLen int) int {
 	switch {
-	case prefixLen < t.effectiveOneTierThreshold():
+	case prefixLen < t.oneTierThreshold:
 		return 0
-	case prefixLen <= t.effectiveTwoTierThreshold():
+	case prefixLen <= t.twoTierThreshold:
 		return 1
 	default:
 		return 2
@@ -177,7 +159,6 @@ func (t *Trie) Search(prefix string) []Suggestion {
 	}
 
 	maxDist := t.maxEdits(len(runes))
-	resultCap := t.effectiveResultCap()
 
 	// initialRow[i] = dp[i][0] = i: cost of deleting i query chars vs empty path
 	initialRow := make([]int, len(runes)+1)
@@ -253,8 +234,8 @@ func (t *Trie) Search(prefix string) []Suggestion {
 		return results[i].s.Name < results[j].s.Name
 	})
 
-	if len(results) > resultCap {
-		results = results[:resultCap]
+	if len(results) > t.resultCap {
+		results = results[:t.resultCap]
 	}
 
 	out := make([]Suggestion, len(results))
