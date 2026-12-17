@@ -91,7 +91,7 @@ func main() {
 	mux.Handle("POST /recipe", mw.ThenFunc(handler.CreateHandler(recipeWriter)))
 
 	mux.Handle("GET /search", jsonMW.ThenFunc(handler.SearchHandler(reader)))
-	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(recipeTrie)))
+	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(trieSuggester{recipeTrie})))
 
 	mux.Handle("POST /jobs", jsonMW.ThenFunc(handler.SubmitJobHandler(jobSvc)))
 	mux.Handle("GET /jobs/{id}", jsonMW.ThenFunc(handler.GetJobHandler(reader)))
@@ -131,7 +131,7 @@ func buildTrie(reader *sqlstore.SQLReader) (*trie.Trie, error) {
 
 	recipes, err := reader.AllRecipesForSeed(context.Background())
 	if err != nil {
-		return nil, fmt.Errorf("seed trie: %v", err)
+		return nil, fmt.Errorf("seed trie: %w", err)
 	}
 
 	for _, rec := range recipes {
@@ -143,6 +143,18 @@ func buildTrie(reader *sqlstore.SQLReader) (*trie.Trie, error) {
 	}
 
 	return recipeTrie, nil
+}
+
+type trieSuggester struct{ t *trie.Trie }
+
+func (ts trieSuggester) Search(prefix string) []handler.Suggestion {
+	res := ts.t.Search(prefix)
+	out := make([]handler.Suggestion, len(res))
+	for i, r := range res {
+		out[i] = handler.Suggestion{ID: r.ID, Name: r.Name}
+	}
+
+	return out
 }
 
 func openDB(dsn string, maxConns int) *sql.DB {

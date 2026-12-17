@@ -11,7 +11,6 @@ import (
 
 	d "github.com/michaelginalick/recipe-app/internal/domain"
 	"github.com/michaelginalick/recipe-app/internal/dto"
-	"github.com/michaelginalick/recipe-app/internal/trie"
 )
 
 type stubReader struct {
@@ -355,10 +354,10 @@ func TestGetJobHandler_InternalError(t *testing.T) {
 }
 
 type stubSuggester struct {
-	results []trie.Suggestion
+	results []Suggestion
 }
 
-func (s stubSuggester) Search(_ string) []trie.Suggestion {
+func (s stubSuggester) Search(_ string) []Suggestion {
 	return s.results
 }
 
@@ -370,17 +369,17 @@ func TestSuggestHandler(t *testing.T) {
 		url        string
 		stub       stubSuggester
 		wantStatus int
-		check      func(t *testing.T, body envelope[[]trie.Suggestion])
+		check      func(t *testing.T, body envelope[[]Suggestion])
 	}{
 		{
 			name: "OK returns suggestions as JSON",
 			url:  "/suggest?q=pas",
-			stub: stubSuggester{results: []trie.Suggestion{
+			stub: stubSuggester{results: []Suggestion{
 				{ID: "1", Name: "Pasta"},
 				{ID: "2", Name: "Pasta Primavera"},
 			}},
 			wantStatus: http.StatusOK,
-			check: func(t *testing.T, body envelope[[]trie.Suggestion]) {
+			check: func(t *testing.T, body envelope[[]Suggestion]) {
 				t.Helper()
 				if len(body.Data) != 2 {
 					t.Fatalf("got %d results, want 2", len(body.Data))
@@ -401,7 +400,7 @@ func TestSuggestHandler(t *testing.T) {
 			url:        "/suggest?q=xyz",
 			stub:       stubSuggester{results: nil},
 			wantStatus: http.StatusOK,
-			check: func(t *testing.T, body envelope[[]trie.Suggestion]) {
+			check: func(t *testing.T, body envelope[[]Suggestion]) {
 				t.Helper()
 				if body.Data == nil {
 					t.Error("got null data, want empty array")
@@ -426,7 +425,7 @@ func TestSuggestHandler(t *testing.T) {
 			}
 
 			if tc.check != nil {
-				var body envelope[[]trie.Suggestion]
+				var body envelope[[]Suggestion]
 				if err := json.NewDecoder(rr.Body).Decode(&body); err != nil {
 					t.Fatalf("decode response: %v", err)
 				}
