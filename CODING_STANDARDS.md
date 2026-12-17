@@ -82,3 +82,6 @@ Follow the community-standard layout (see [golang-standards/project-layout](http
     fmt.Println("done")
 - Avoid global variables and init()
 - Lower level packages should not import higher level packages (imports go down)
+- No magic numbers
+- Use functional options to allow for setting attributes on the struct
+- All static values (strings, ints, floats) should be constants declared at the top of the file
