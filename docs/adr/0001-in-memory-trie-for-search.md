@@ -8,6 +8,10 @@ The recipe search endpoint (`GET /search`) previously delegated every query to S
 
 **In-memory trie with Levenshtein DP traversal** trades a one-time memory cost (bounded by corpus size) for sub-millisecond query times and built-in typo tolerance without a DB round trip. The trie is seed-only: it is populated once at startup and not updated on write. Recipes added after startup are invisible to search until the next restart.
 
+## Open tickets
+
+**DB fallback on empty trie results** — when `trie.Search` returns zero results the handler should fall back to a SQLite FTS5 query so that recipes indexed after the last restart are still discoverable. The fallback should be transparent to the caller: the response shape (`{id, name}` pairs) stays the same. Tracking issue: [#44](https://github.com/michaelginalick/simply-scraped-recipes/issues/44).
+
 ## Consequences
 
 The search response shape changed from full recipe objects to `{id, name}` pairs. The existing click handler already issued a separate `GET /recipe/{id}` to load full detail, so no frontend change was required. The FTS5 virtual table, its query, and the `SearchRecipe` interface method were all removed.
