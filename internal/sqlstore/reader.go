@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/michaelginalick/recipe-app/internal/domain"
@@ -86,6 +87,44 @@ func (r SQLReader) SearchRecipe(ctx context.Context, queryString string) ([]doma
 
 		rec := row.toDomain()
 		rec.ID = fmt.Sprintf("%d", id)
+		result = append(result, rec)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate recipes: %w", err)
+	}
+
+	return result, nil
+}
+
+// AllRecipesForSeed returns all recipes with their ID, Name, and Ingredients populated for trie seeding.
+func (r SQLReader) AllRecipesForSeed(ctx context.Context) ([]domain.Recipe, error) {
+	rows, err := r.db.QueryContext(ctx, allRecipesForSeedQuery)
+	if err != nil {
+		return nil, fmt.Errorf("all recipes for seed: %w", err)
+	}
+	defer rows.Close()
+
+	result := []domain.Recipe{}
+
+	for rows.Next() {
+		var id int64
+		var name, ingredients string
+
+		if err := rows.Scan(&id, &name, &ingredients); err != nil {
+			return nil, fmt.Errorf("scan recipe: %w", err)
+		}
+
+		rec := domain.Recipe{
+			ID:   strconv.FormatInt(id, 10),
+			Name: name,
+		}
+		if ingredients != "" {
+			for _, ing := range strings.Split(ingredients, string(ingredientSep)) {
+				rec.Ingredients = append(rec.Ingredients, domain.Ingredient{Name: ing})
+			}
+		}
+
 		result = append(result, rec)
 	}
 

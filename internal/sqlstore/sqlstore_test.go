@@ -261,6 +261,88 @@ func TestSQLReader_SearchRecipe_NoResults(t *testing.T) {
 	}
 }
 
+func TestSQLReader_AllRecipesForSeed(t *testing.T) {
+	t.Run("returns all seeded recipes with names and ingredients", func(t *testing.T) {
+		t.Parallel()
+		db := newTestDB(t)
+
+		seedRecipe(t, db, domain.Recipe{
+			Name:        "Pasta",
+			Ingredients: []domain.Ingredient{{Name: "noodles"}, {Name: "salt"}},
+		})
+		seedRecipe(t, db, domain.Recipe{
+			Name:        "Salad",
+			Ingredients: []domain.Ingredient{{Name: "lettuce"}, {Name: "tomato"}},
+		})
+
+		reader := NewSQLReader(db)
+		results, err := reader.AllRecipesForSeed(context.Background())
+		if err != nil {
+			t.Fatalf("AllRecipesForSeed: %v", err)
+		}
+
+		if len(results) != 2 {
+			t.Fatalf("got %d recipes, want 2", len(results))
+		}
+
+		byName := make(map[string]domain.Recipe, len(results))
+		for _, r := range results {
+			byName[r.Name] = r
+		}
+
+		pasta, ok := byName["Pasta"]
+		if !ok {
+			t.Fatal("Pasta not found in results")
+		}
+		if pasta.ID == "" {
+			t.Error("Pasta has empty ID")
+		}
+		if len(pasta.Ingredients) != 2 {
+			t.Errorf("Pasta: got %d ingredients, want 2", len(pasta.Ingredients))
+		}
+
+		salad := byName["Salad"]
+		if len(salad.Ingredients) != 2 {
+			t.Errorf("Salad: got %d ingredients, want 2", len(salad.Ingredients))
+		}
+	})
+
+	t.Run("empty DB returns empty slice", func(t *testing.T) {
+		t.Parallel()
+		db := newTestDB(t)
+		reader := NewSQLReader(db)
+
+		results, err := reader.AllRecipesForSeed(context.Background())
+		if err != nil {
+			t.Fatalf("AllRecipesForSeed: %v", err)
+		}
+		if results == nil {
+			t.Error("got nil, want empty slice")
+		}
+		if len(results) != 0 {
+			t.Errorf("got %d results, want 0", len(results))
+		}
+	})
+
+	t.Run("recipe with no ingredients has empty ingredients slice", func(t *testing.T) {
+		t.Parallel()
+		db := newTestDB(t)
+		seedRecipe(t, db, domain.Recipe{Name: "Plain Toast"})
+
+		reader := NewSQLReader(db)
+		results, err := reader.AllRecipesForSeed(context.Background())
+		if err != nil {
+			t.Fatalf("AllRecipesForSeed: %v", err)
+		}
+		if len(results) != 1 {
+			t.Fatalf("got %d results, want 1", len(results))
+		}
+		if len(results[0].Ingredients) != 0 {
+			t.Errorf("got %d ingredients, want 0", len(results[0].Ingredients))
+		}
+	})
+}
+
 func seedJob(t *testing.T, js *sqlJobStore, rawURL, rootHost string) string {
 	t.Helper()
 	id, err := js.InsertJob(context.Background(), rawURL, rootHost)
