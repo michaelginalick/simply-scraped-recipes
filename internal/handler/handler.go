@@ -14,6 +14,7 @@ import (
 
 	d "github.com/michaelginalick/recipe-app/internal/domain"
 	"github.com/michaelginalick/recipe-app/internal/dto"
+	"github.com/michaelginalick/recipe-app/internal/trie"
 )
 
 type RecipeWriter interface {
@@ -32,6 +33,8 @@ type JobReader interface {
 type JobService interface {
 	Submit(ctx context.Context, rawURL string) (id string, err error)
 }
+
+const errMissingQuery = "missing q"
 
 // ftsSpecial matches characters that could alter FTS5 query semantics or cause parse errors.
 // e.g. input: `"chocolate" OR *cake^;` → stripped to `chocolate  OR cake `
@@ -157,12 +160,36 @@ func GetJobHandler(reader JobReader) http.HandlerFunc {
 	})
 }
 
+type Suggester interface {
+	Search(prefix string) []trie.Suggestion
+}
+
+func SuggestHandler(s Suggester) http.HandlerFunc {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query().Get("q")
+
+		if q == "" {
+			http.Error(w, errMissingQuery, http.StatusBadRequest)
+			return
+		}
+
+		results := s.Search(q)
+		if results == nil {
+			results = []trie.Suggestion{}
+		}
+
+		if err := json.NewEncoder(w).Encode(envelope[[]trie.Suggestion]{Data: results}); err != nil {
+			return
+		}
+	})
+}
+
 func SearchHandler(reader RecipeReader) http.HandlerFunc {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := sanitizeQuery(r.URL.Query().Get("q"))
 
 		if q == "" {
-			http.Error(w, "missing q", http.StatusBadRequest)
+			http.Error(w, errMissingQuery, http.StatusBadRequest)
 			return
 		}
 

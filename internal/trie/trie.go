@@ -39,10 +39,8 @@ func WithTwoTierThreshold(n int) Option {
 
 // Suggestion is a recipe search result containing its unique ID and display name.
 type Suggestion struct {
-	// ID is the unique identifier of the recipe.
-	ID string
-	// Name is the human-readable display name of the recipe.
-	Name string
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type node struct {

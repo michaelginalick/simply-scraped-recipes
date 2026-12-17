@@ -20,6 +20,7 @@ import (
 	"github.com/michaelginalick/recipe-app/internal/middleware"
 	"github.com/michaelginalick/recipe-app/internal/service"
 	"github.com/michaelginalick/recipe-app/internal/sqlstore"
+	"github.com/michaelginalick/recipe-app/internal/trie"
 	"github.com/michaelginalick/recipe-app/migrations"
 	_ "modernc.org/sqlite"
 )
@@ -65,6 +66,24 @@ func main() {
 	jobSvc := service.NewJobService(jobStore, sqlstore.NewSQLWriter(writeDB), maxJobs)
 	jobSvc.Start(context.Background())
 
+	recipeTrie, err := trie.New()
+	if err != nil {
+		log.Fatal("trie: ", err)
+	}
+
+	recipes, err := reader.AllRecipesForSeed(ctx)
+	if err != nil {
+		log.Printf("warn: seed trie: %v", err)
+	} else {
+		for _, r := range recipes {
+			recipeTrie.Insert(r.ID, r.Name)
+
+			for _, ing := range r.Ingredients {
+				recipeTrie.Insert(r.ID, ing.Name)
+			}
+		}
+	}
+
 	static, err := fs.Sub(staticFiles, assetsDirectory)
 	if err != nil {
 		log.Fatal(err)
@@ -85,6 +104,7 @@ func main() {
 	mux.Handle("POST /recipe", mw.ThenFunc(handler.CreateHandler(recipeWriter)))
 
 	mux.Handle("GET /search", jsonMW.ThenFunc(handler.SearchHandler(reader)))
+	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(recipeTrie)))
 
 	mux.Handle("POST /jobs", jsonMW.ThenFunc(handler.SubmitJobHandler(jobSvc)))
 	mux.Handle("GET /jobs/{id}", jsonMW.ThenFunc(handler.GetJobHandler(reader)))
