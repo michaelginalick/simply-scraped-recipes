@@ -96,6 +96,44 @@ func (r SQLReader) SearchRecipe(ctx context.Context, queryString string) ([]doma
 	return result, nil
 }
 
+// AllRecipesForSeed returns all recipes with their ID, Name, and Ingredients populated for trie seeding.
+func (r SQLReader) AllRecipesForSeed(ctx context.Context) ([]domain.Recipe, error) {
+	rows, err := r.db.QueryContext(ctx, allRecipesForSeedQuery)
+	if err != nil {
+		return nil, fmt.Errorf("all recipes for seed: %w", err)
+	}
+	defer rows.Close()
+
+	result := []domain.Recipe{}
+
+	for rows.Next() {
+		var id int64
+		var name, ings string
+
+		if err := rows.Scan(&id, &name, &ings); err != nil {
+			return nil, fmt.Errorf("scan recipe: %w", err)
+		}
+
+		rec := domain.Recipe{
+			ID:   fmt.Sprintf("%d", id),
+			Name: name,
+		}
+		if ings != "" {
+			for _, ing := range strings.Split(ings, string(ingredientSep)) {
+				rec.Ingredients = append(rec.Ingredients, domain.Ingredient{Name: ing})
+			}
+		}
+
+		result = append(result, rec)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate recipes: %w", err)
+	}
+
+	return result, nil
+}
+
 // GetJob returns the job with the given ID, or domain.ErrJobNotFound if no such job exists.
 func (r SQLReader) GetJob(ctx context.Context, id string) (domain.Job, error) {
 	var job domain.Job
