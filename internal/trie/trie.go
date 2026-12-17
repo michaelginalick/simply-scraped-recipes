@@ -39,10 +39,8 @@ func WithTwoTierThreshold(n int) Option {
 
 // Suggestion is a recipe search result containing its unique ID and display name.
 type Suggestion struct {
-	// ID is the unique identifier of the recipe.
-	ID string
-	// Name is the human-readable display name of the recipe.
-	Name string
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type node struct {
@@ -108,16 +106,10 @@ func tokenize(name string) []string {
 	return words
 }
 
-// Insert indexes every word in name under id. Words are split on
-// non-letter/non-digit boundaries and stored lowercased. Calling Insert
-// multiple times with the same id (e.g. once for the recipe name and once
-// for ingredient words) is the intended way to broaden search coverage;
-// Search deduplicates by id, keeping the lowest edit distance across all
-// indexed words.
-func (t *Trie) Insert(id, name string) {
-	s := &Suggestion{ID: id, Name: name}
+func (t *Trie) insert(id, indexText, displayName string) {
+	s := &Suggestion{ID: id, Name: displayName}
 
-	for _, word := range tokenize(name) {
+	for _, word := range tokenize(indexText) {
 		cur := t.root
 		for _, r := range word {
 			if cur.children[r] == nil {
@@ -127,6 +119,23 @@ func (t *Trie) Insert(id, name string) {
 		}
 		cur.suggestions = append(cur.suggestions, s)
 	}
+}
+
+// Insert indexes every word in name under id. Words are split on
+// non-letter/non-digit boundaries and stored lowercased. Calling Insert
+// multiple times with the same id (e.g. once for the recipe name and once
+// for ingredient words) is the intended way to broaden search coverage;
+// Search deduplicates by id, keeping the lowest edit distance across all
+// indexed words.
+func (t *Trie) Insert(id, name string) {
+	t.insert(id, name, name)
+}
+
+// InsertAs indexes every word in indexText under id, storing displayName
+// as the human-readable label in returned Suggestions. Use when the indexed
+// text (e.g. an ingredient name) differs from what should appear in results.
+func (t *Trie) InsertAs(id, indexText, displayName string) {
+	t.insert(id, indexText, displayName)
 }
 
 func (t *Trie) maxEdits(prefixLen int) int {

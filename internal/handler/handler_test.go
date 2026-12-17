@@ -353,6 +353,88 @@ func TestGetJobHandler_InternalError(t *testing.T) {
 	}
 }
 
+type stubSuggester struct {
+	results []Suggestion
+}
+
+func (s stubSuggester) Search(_ string) []Suggestion {
+	return s.results
+}
+
+func TestSuggestHandler(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name       string
+		url        string
+		stub       stubSuggester
+		wantStatus int
+		check      func(t *testing.T, body envelope[[]Suggestion])
+	}{
+		{
+			name: "OK returns suggestions as JSON",
+			url:  "/suggest?q=pas",
+			stub: stubSuggester{results: []Suggestion{
+				{ID: "1", Name: "Pasta"},
+				{ID: "2", Name: "Pasta Primavera"},
+			}},
+			wantStatus: http.StatusOK,
+			check: func(t *testing.T, body envelope[[]Suggestion]) {
+				t.Helper()
+				if len(body.Data) != 2 {
+					t.Fatalf("got %d results, want 2", len(body.Data))
+				}
+				if body.Data[0].Name != "Pasta" {
+					t.Errorf("got name %q, want %q", body.Data[0].Name, "Pasta")
+				}
+			},
+		},
+		{
+			name:       "missing q returns 400",
+			url:        "/suggest",
+			stub:       stubSuggester{},
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "empty results returns data array not null",
+			url:        "/suggest?q=xyz",
+			stub:       stubSuggester{results: nil},
+			wantStatus: http.StatusOK,
+			check: func(t *testing.T, body envelope[[]Suggestion]) {
+				t.Helper()
+				if body.Data == nil {
+					t.Error("got null data, want empty array")
+				}
+				if len(body.Data) != 0 {
+					t.Errorf("got %d results, want 0", len(body.Data))
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			req := httptest.NewRequest(http.MethodGet, tc.url, nil)
+			rr := httptest.NewRecorder()
+
+			SuggestHandler(tc.stub).ServeHTTP(rr, req)
+
+			if rr.Code != tc.wantStatus {
+				t.Errorf("got status %d, want %d", rr.Code, tc.wantStatus)
+			}
+
+			if tc.check != nil {
+				var body envelope[[]Suggestion]
+				if err := json.NewDecoder(rr.Body).Decode(&body); err != nil {
+					t.Fatalf("decode response: %v", err)
+				}
+				tc.check(t, body)
+			}
+		})
+	}
+}
+
 func TestSanitizeQuery(t *testing.T) {
 	cases := []struct {
 		input string
