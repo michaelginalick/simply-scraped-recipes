@@ -1,6 +1,8 @@
 -- name: GetRecipe
 SELECT
     r.name,
+    r.source_url,
+    r.scraped_at,
     (SELECT GROUP_CONCAT(i.name, char(31))
      FROM ingredients i
      WHERE i.recipe_id = r.id) AS ingredients,
@@ -22,6 +24,8 @@ INSERT INTO instructions (recipe_id, step_num, step) VALUES (@recipe_id, @step_n
 SELECT
     r.id,
     r.name,
+    r.source_url,
+    r.scraped_at,
     (SELECT GROUP_CONCAT(i.name, char(31))
      FROM ingredients i
      WHERE i.recipe_id = r.id) AS ingredients,
