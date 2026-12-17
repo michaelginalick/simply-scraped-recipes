@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/michaelginalick/recipe-app/internal/domain"
@@ -108,18 +109,18 @@ func (r SQLReader) AllRecipesForSeed(ctx context.Context) ([]domain.Recipe, erro
 
 	for rows.Next() {
 		var id int64
-		var name, ings string
+		var name, ingredients string
 
-		if err := rows.Scan(&id, &name, &ings); err != nil {
+		if err := rows.Scan(&id, &name, &ingredients); err != nil {
 			return nil, fmt.Errorf("scan recipe: %w", err)
 		}
 
 		rec := domain.Recipe{
-			ID:   fmt.Sprintf("%d", id),
+			ID:   strconv.FormatInt(id, 10),
 			Name: name,
 		}
-		if ings != "" {
-			for _, ing := range strings.Split(ings, string(ingredientSep)) {
+		if ingredients != "" {
+			for _, ing := range strings.Split(ingredients, string(ingredientSep)) {
 				rec.Ingredients = append(rec.Ingredients, domain.Ingredient{Name: ing})
 			}
 		}
