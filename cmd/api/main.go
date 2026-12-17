@@ -66,22 +66,9 @@ func main() {
 	jobSvc := service.NewJobService(jobStore, sqlstore.NewSQLWriter(writeDB), maxJobs)
 	jobSvc.Start(context.Background())
 
-	recipeTrie, err := trie.New()
+	seededTrie, err := buildTrie(reader)
 	if err != nil {
-		log.Fatal("trie: ", err)
-	}
-
-	recipes, err := reader.AllRecipesForSeed(ctx)
-	if err != nil {
-		log.Printf("warn: seed trie: %v", err)
-	} else {
-		for _, r := range recipes {
-			recipeTrie.Insert(r.ID, r.Name)
-
-			for _, ing := range r.Ingredients {
-				recipeTrie.Insert(r.ID, ing.Name)
-			}
-		}
+		log.Fatal(err)
 	}
 
 	static, err := fs.Sub(staticFiles, assetsDirectory)
@@ -104,7 +91,7 @@ func main() {
 	mux.Handle("POST /recipe", mw.ThenFunc(handler.CreateHandler(recipeWriter)))
 
 	mux.Handle("GET /search", jsonMW.ThenFunc(handler.SearchHandler(reader)))
-	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(recipeTrie)))
+	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(seededTrie)))
 
 	mux.Handle("POST /jobs", jsonMW.ThenFunc(handler.SubmitJobHandler(jobSvc)))
 	mux.Handle("GET /jobs/{id}", jsonMW.ThenFunc(handler.GetJobHandler(reader)))
@@ -134,6 +121,28 @@ func main() {
 	}
 
 	jobSvc.Stop()
+}
+
+func buildTrie(reader *sqlstore.SQLReader) (*trie.Trie, error) {
+	recipeTrie, err := trie.New()
+	if err != nil {
+		return nil, fmt.Errorf("cannot create Trie %v", err)
+	}
+
+	recipes, err := reader.AllRecipesForSeed(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("seed trie: %v", err)
+	}
+
+	for _, rec := range recipes {
+		recipeTrie.Insert(rec.ID, rec.Name)
+
+		for _, ing := range rec.Ingredients {
+			recipeTrie.Insert(rec.ID, ing.Name)
+		}
+	}
+
+	return recipeTrie, nil
 }
 
 func openDB(dsn string, maxConns int) *sql.DB {
