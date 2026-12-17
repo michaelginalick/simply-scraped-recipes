@@ -127,9 +127,9 @@ func (t *Trie) insert(id, indexText, displayName string) {
 // for ingredient words) is the intended way to broaden search coverage;
 // Search deduplicates by id, keeping the lowest edit distance across all
 // indexed words.
-// func (t *Trie) Insert(id, name string) {
-// 	t.insert(id, name, name)
-// }
+func (t *Trie) Insert(id, name string) {
+	t.insert(id, name, name)
+}
 
 // InsertAs indexes every word in indexText under id, storing displayName
 // as the human-readable label in returned Suggestions. Use when the indexed
