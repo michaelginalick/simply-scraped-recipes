@@ -14,6 +14,7 @@ import (
 
 	d "github.com/michaelginalick/recipe-app/internal/domain"
 	"github.com/michaelginalick/recipe-app/internal/dto"
+	"github.com/michaelginalick/recipe-app/internal/suggest"
 )
 
 type RecipeWriter interface {
@@ -33,13 +34,7 @@ type JobService interface {
 	Submit(ctx context.Context, rawURL string) (id string, err error)
 }
 
-// Suggestion is a recipe search result containing its unique ID and display name.
-type Suggestion struct {
-	// ID is the unique identifier of the recipe.
-	ID string `json:"id"`
-	// Name is the human-readable display name of the recipe.
-	Name string `json:"name"`
-}
+type Suggestion = suggest.Suggestion
 
 // Suggester is implemented by any value that can return autocomplete suggestions for a prefix.
 type Suggester interface {
