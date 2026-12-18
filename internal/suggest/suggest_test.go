@@ -1,4 +1,4 @@
-package suggest
+package suggest_test
 
 import (
 	"context"
@@ -6,13 +6,14 @@ import (
 	"testing"
 
 	"github.com/michaelginalick/recipe-app/internal/domain"
+	"github.com/michaelginalick/recipe-app/internal/suggest"
 )
 
 type stubTrie struct {
-	results []Suggestion
+	results []domain.Suggestion
 }
 
-func (s stubTrie) Search(_ string) []Suggestion {
+func (s stubTrie) Search(_ string) []domain.Suggestion {
 	return s.results
 }
 
@@ -32,20 +33,20 @@ func TestSearcher_Search(t *testing.T) {
 
 	cases := []struct {
 		name           string
-		trieResults    []Suggestion
+		trieResults    []domain.Suggestion
 		fallbackResult []domain.Recipe
 		fallbackErr    error
-		wantResults    []Suggestion
+		wantResults    []domain.Suggestion
 		wantErr        bool
 		wantFallback   bool
 	}{
 		{
 			name: "trie hit returns trie results without calling fallback",
-			trieResults: []Suggestion{
+			trieResults: []domain.Suggestion{
 				{ID: "1", Name: "Pasta"},
 				{ID: "2", Name: "Pasta Primavera"},
 			},
-			wantResults: []Suggestion{
+			wantResults: []domain.Suggestion{
 				{ID: "1", Name: "Pasta"},
 				{ID: "2", Name: "Pasta Primavera"},
 			},
@@ -57,13 +58,13 @@ func TestSearcher_Search(t *testing.T) {
 			fallbackResult: []domain.Recipe{
 				{ID: "3", Name: "New Cake"},
 			},
-			wantResults:  []Suggestion{{ID: "3", Name: "New Cake"}},
+			wantResults:  []domain.Suggestion{{ID: "3", Name: "New Cake"}},
 			wantFallback: true,
 		},
 		{
 			name:         "trie miss and fallback empty returns empty slice",
 			trieResults:  nil,
-			wantResults:  []Suggestion{},
+			wantResults:  []domain.Suggestion{},
 			wantFallback: true,
 		},
 		{
@@ -80,7 +81,7 @@ func TestSearcher_Search(t *testing.T) {
 			t.Parallel()
 
 			fb := &stubFallback{recipes: tc.fallbackResult, err: tc.fallbackErr}
-			s := New(stubTrie{results: tc.trieResults}, fb)
+			s := suggest.New(stubTrie{results: tc.trieResults}, fb)
 
 			got, err := s.Search(t.Context(), "prefix")
 

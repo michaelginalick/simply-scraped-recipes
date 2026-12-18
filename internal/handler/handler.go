@@ -14,7 +14,6 @@ import (
 
 	d "github.com/michaelginalick/recipe-app/internal/domain"
 	"github.com/michaelginalick/recipe-app/internal/dto"
-	"github.com/michaelginalick/recipe-app/internal/suggest"
 )
 
 type RecipeWriter interface {
@@ -34,11 +33,9 @@ type JobService interface {
 	Submit(ctx context.Context, rawURL string) (id string, err error)
 }
 
-type Suggestion = suggest.Suggestion
-
 // Suggester is implemented by any value that can return autocomplete suggestions for a prefix.
 type Suggester interface {
-	Search(ctx context.Context, prefix string) ([]Suggestion, error)
+	Search(ctx context.Context, prefix string) ([]d.Suggestion, error)
 }
 
 const errMissingQuery = "missing q"
@@ -184,10 +181,10 @@ func SuggestHandler(s Suggester) http.HandlerFunc {
 		}
 
 		if results == nil {
-			results = []Suggestion{}
+			results = []d.Suggestion{}
 		}
 
-		if err := json.NewEncoder(w).Encode(envelope[[]Suggestion]{Data: results}); err != nil {
+		if err := json.NewEncoder(w).Encode(envelope[[]d.Suggestion]{Data: results}); err != nil {
 			return
 		}
 	})

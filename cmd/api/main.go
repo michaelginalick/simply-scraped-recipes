@@ -92,7 +92,7 @@ func main() {
 	mux.Handle("POST /recipe", mw.ThenFunc(handler.CreateHandler(recipeWriter)))
 
 	mux.Handle("GET /search", jsonMW.ThenFunc(handler.SearchHandler(reader)))
-	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(suggest.New(trieAdapter{t: recipeTrie}, reader))))
+	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(suggest.New(recipeTrie, reader))))
 
 	mux.Handle("POST /jobs", jsonMW.ThenFunc(handler.SubmitJobHandler(jobSvc)))
 	mux.Handle("GET /jobs/{id}", jsonMW.ThenFunc(handler.GetJobHandler(reader)))
@@ -144,18 +144,6 @@ func buildTrie(reader *sqlstore.SQLReader) (*trie.Trie, error) {
 	}
 
 	return recipeTrie, nil
-}
-
-type trieAdapter struct{ t *trie.Trie }
-
-func (a trieAdapter) Search(prefix string) []suggest.Suggestion {
-	res := a.t.Search(prefix)
-	out := make([]suggest.Suggestion, len(res))
-	for i, r := range res {
-		out[i] = suggest.Suggestion{ID: r.ID, Name: r.Name}
-	}
-
-	return out
 }
 
 func openDB(dsn string, maxConns int) *sql.DB {

@@ -14,6 +14,12 @@ var (
 	ErrTooManyRequests  = errors.New("too many requests 429")
 )
 
+// Suggestion is a recipe autocomplete result.
+type Suggestion struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 type Recipe struct {
 	ID           string
 	Name         string

@@ -8,15 +8,9 @@ import (
 	"github.com/michaelginalick/recipe-app/internal/domain"
 )
 
-// Suggestion is a recipe autocomplete result.
-type Suggestion struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
 // TrieSearcher returns autocomplete suggestions for a prefix from an in-memory index.
 type TrieSearcher interface {
-	Search(prefix string) []Suggestion
+	Search(prefix string) []domain.Suggestion
 }
 
 // FallbackSearcher queries persistent storage when the in-memory index is empty.
@@ -36,7 +30,7 @@ func New(t TrieSearcher, f FallbackSearcher) Searcher {
 }
 
 // Search satisfies handler.Suggester.
-func (s Searcher) Search(ctx context.Context, prefix string) ([]Suggestion, error) {
+func (s Searcher) Search(ctx context.Context, prefix string) ([]domain.Suggestion, error) {
 	res := s.trie.Search(prefix)
 	if len(res) > 0 {
 		return res, nil
@@ -50,10 +44,10 @@ func (s Searcher) Search(ctx context.Context, prefix string) ([]Suggestion, erro
 	return recipesToSuggestions(recipes), nil
 }
 
-func recipesToSuggestions(recipes []domain.Recipe) []Suggestion {
-	out := make([]Suggestion, len(recipes))
+func recipesToSuggestions(recipes []domain.Recipe) []domain.Suggestion {
+	out := make([]domain.Suggestion, len(recipes))
 	for i, r := range recipes {
-		out[i] = Suggestion{ID: r.ID, Name: r.Name}
+		out[i] = domain.Suggestion{ID: r.ID, Name: r.Name}
 	}
 
 	return out
