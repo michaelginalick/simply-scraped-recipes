@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/michaelginalick/recipe-app/internal/domain"
 	"github.com/michaelginalick/recipe-app/internal/handler"
 	"github.com/michaelginalick/recipe-app/internal/links"
 	"github.com/michaelginalick/recipe-app/internal/middleware"
@@ -65,12 +67,14 @@ func main() {
 	}
 
 	jobSvc := service.NewJobService(jobStore, sqlstore.NewSQLWriter(writeDB), maxJobs)
-	jobSvc.Start(context.Background())
+	jobSvc.Start(ctx)
 
-	recipeTrie, err := buildTrie(reader)
+	recipeTrie, err := newSeededTrie(ctx, reader)
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	suggester := suggest.New(recipeTrie, reader)
 
 	static, err := fs.Sub(staticFiles, assetsDirectory)
 	if err != nil {
@@ -92,7 +96,7 @@ func main() {
 	mux.Handle("POST /recipe", mw.ThenFunc(handler.CreateHandler(recipeWriter)))
 
 	mux.Handle("GET /search", jsonMW.ThenFunc(handler.SearchHandler(reader)))
-	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(suggest.New(trieAdapter{t: recipeTrie}, reader))))
+	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(suggester)))
 
 	mux.Handle("POST /jobs", jsonMW.ThenFunc(handler.SubmitJobHandler(jobSvc)))
 	mux.Handle("GET /jobs/{id}", jsonMW.ThenFunc(handler.GetJobHandler(reader)))
@@ -124,38 +128,54 @@ func main() {
 	jobSvc.Stop()
 }
 
-func buildTrie(reader *sqlstore.SQLReader) (*trie.Trie, error) {
-	recipeTrie, err := trie.New()
+type recipeSeedReader interface {
+	AllRecipesForSeed(ctx context.Context) ([]domain.Recipe, error)
+}
+
+func newSeededTrie(ctx context.Context, reader recipeSeedReader) (*trie.Trie, error) {
+	start := time.Now()
+	trie, err := buildTrie()
+	if err != nil {
+		return nil, err
+	}
+	recipes, err := fetchRecipes(ctx, reader)
+	if err != nil {
+		return nil, err
+	}
+
+	slog.Info("request",
+		"method", "newSeededTrie",
+		"duration", time.Since(start),
+	)
+	t := seedTrie(recipes, trie)
+
+	return t, nil
+}
+
+func buildTrie() (*trie.Trie, error) {
+	t, err := trie.New()
 	if err != nil {
 		return nil, fmt.Errorf("cannot create Trie %v", err)
 	}
-
-	recipes, err := reader.AllRecipesForSeed(context.Background())
-	if err != nil {
-		return nil, fmt.Errorf("seed trie: %w", err)
-	}
-
-	for _, rec := range recipes {
-		recipeTrie.Insert(rec.ID, rec.Name)
-
-		for _, ing := range rec.Ingredients {
-			recipeTrie.InsertAs(rec.ID, ing.Name, rec.Name)
-		}
-	}
-
-	return recipeTrie, nil
+	return t, nil
 }
 
-type trieAdapter struct{ t *trie.Trie }
-
-func (a trieAdapter) Search(prefix string) []suggest.Suggestion {
-	res := a.t.Search(prefix)
-	out := make([]suggest.Suggestion, len(res))
-	for i, r := range res {
-		out[i] = suggest.Suggestion{ID: r.ID, Name: r.Name}
+func fetchRecipes(ctx context.Context, reader recipeSeedReader) ([]domain.Recipe, error) {
+	r, err := reader.AllRecipesForSeed(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("cannot fetch recipes to seend trie %v", err)
 	}
+	return r, err
+}
 
-	return out
+func seedTrie(recipes []domain.Recipe, trie *trie.Trie) *trie.Trie {
+	for _, r := range recipes {
+		trie.Insert(r.ID, r.Name)
+		for _, ing := range r.Ingredients {
+			trie.InsertAs(r.ID, ing.Name, r.Name)
+		}
+	}
+	return trie
 }
 
 func openDB(dsn string, maxConns int) *sql.DB {

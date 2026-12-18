@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"unicode"
+
+	"github.com/michaelginalick/recipe-app/internal/domain"
 )
 
 const (
@@ -37,15 +39,9 @@ func WithTwoTierThreshold(n int) Option {
 	return func(t *Trie) { t.twoTierThreshold = n }
 }
 
-// Suggestion is a recipe search result containing its unique ID and display name.
-type Suggestion struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
 type node struct {
 	children    map[rune]*node
-	suggestions []*Suggestion
+	suggestions []*domain.Suggestion
 }
 
 func newNode() *node {
@@ -107,7 +103,7 @@ func tokenize(name string) []string {
 }
 
 func (t *Trie) insert(id, indexText, displayName string) {
-	s := &Suggestion{ID: id, Name: displayName}
+	s := &domain.Suggestion{ID: id, Name: displayName}
 
 	for _, word := range tokenize(indexText) {
 		cur := t.root
@@ -157,9 +153,9 @@ func (t *Trie) maxEdits(prefixLen int) int {
 // distance ascending with name as a tie-breaker, and capped at
 // DefaultResultCap (overridable via WithResultCap). Empty prefix returns
 // an empty slice.
-func (t *Trie) Search(prefix string) []Suggestion {
+func (t *Trie) Search(prefix string) []domain.Suggestion {
 	if t.root == nil || prefix == "" {
-		return []Suggestion{}
+		return []domain.Suggestion{}
 	}
 
 	runes := []rune(prefix)
@@ -176,7 +172,7 @@ func (t *Trie) Search(prefix string) []Suggestion {
 	}
 
 	type entry struct {
-		s    *Suggestion
+		s    *domain.Suggestion
 		dist int
 	}
 	byID := make(map[string]entry)
@@ -247,7 +243,7 @@ func (t *Trie) Search(prefix string) []Suggestion {
 		results = results[:t.resultCap]
 	}
 
-	out := make([]Suggestion, len(results))
+	out := make([]domain.Suggestion, len(results))
 	for i, e := range results {
 		out[i] = *e.s
 	}
