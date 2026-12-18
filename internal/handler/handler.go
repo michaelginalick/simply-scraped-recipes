@@ -33,17 +33,9 @@ type JobService interface {
 	Submit(ctx context.Context, rawURL string) (id string, err error)
 }
 
-// Suggestion is a recipe search result containing its unique ID and display name.
-type Suggestion struct {
-	// ID is the unique identifier of the recipe.
-	ID string `json:"id"`
-	// Name is the human-readable display name of the recipe.
-	Name string `json:"name"`
-}
-
 // Suggester is implemented by any value that can return autocomplete suggestions for a prefix.
 type Suggester interface {
-	Search(ctx context.Context, prefix string) ([]Suggestion, error)
+	Search(ctx context.Context, prefix string) ([]d.Suggestion, error)
 }
 
 const errMissingQuery = "missing q"
@@ -189,10 +181,10 @@ func SuggestHandler(s Suggester) http.HandlerFunc {
 		}
 
 		if results == nil {
-			results = []Suggestion{}
+			results = []d.Suggestion{}
 		}
 
-		if err := json.NewEncoder(w).Encode(envelope[[]Suggestion]{Data: results}); err != nil {
+		if err := json.NewEncoder(w).Encode(envelope[[]d.Suggestion]{Data: results}); err != nil {
 			return
 		}
 	})

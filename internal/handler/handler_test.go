@@ -354,11 +354,11 @@ func TestGetJobHandler_InternalError(t *testing.T) {
 }
 
 type stubSuggester struct {
-	results []Suggestion
+	results []d.Suggestion
 	err     error
 }
 
-func (s stubSuggester) Search(_ context.Context, _ string) ([]Suggestion, error) {
+func (s stubSuggester) Search(_ context.Context, _ string) ([]d.Suggestion, error) {
 	return s.results, s.err
 }
 
@@ -370,17 +370,17 @@ func TestSuggestHandler(t *testing.T) {
 		url        string
 		stub       stubSuggester
 		wantStatus int
-		check      func(t *testing.T, body envelope[[]Suggestion])
+		check      func(t *testing.T, body envelope[[]d.Suggestion])
 	}{
 		{
 			name: "OK returns suggestions as JSON",
 			url:  "/suggest?q=pas",
-			stub: stubSuggester{results: []Suggestion{
+			stub: stubSuggester{results: []d.Suggestion{
 				{ID: "1", Name: "Pasta"},
 				{ID: "2", Name: "Pasta Primavera"},
 			}},
 			wantStatus: http.StatusOK,
-			check: func(t *testing.T, body envelope[[]Suggestion]) {
+			check: func(t *testing.T, body envelope[[]d.Suggestion]) {
 				t.Helper()
 				if len(body.Data) != 2 {
 					t.Fatalf("got %d results, want 2", len(body.Data))
@@ -401,7 +401,7 @@ func TestSuggestHandler(t *testing.T) {
 			url:        "/suggest?q=xyz",
 			stub:       stubSuggester{results: nil},
 			wantStatus: http.StatusOK,
-			check: func(t *testing.T, body envelope[[]Suggestion]) {
+			check: func(t *testing.T, body envelope[[]d.Suggestion]) {
 				t.Helper()
 				if body.Data == nil {
 					t.Error("got null data, want empty array")
@@ -426,11 +426,11 @@ func TestSuggestHandler(t *testing.T) {
 		{
 			name: "trie empty fallback returns results",
 			url:  "/suggest?q=new",
-			stub: stubSuggester{results: []Suggestion{
+			stub: stubSuggester{results: []d.Suggestion{
 				{ID: "5", Name: "New Cake"},
 			}},
 			wantStatus: http.StatusOK,
-			check: func(t *testing.T, body envelope[[]Suggestion]) {
+			check: func(t *testing.T, body envelope[[]d.Suggestion]) {
 				t.Helper()
 				if len(body.Data) != 1 {
 					t.Fatalf("got %d results, want 1", len(body.Data))
@@ -443,12 +443,12 @@ func TestSuggestHandler(t *testing.T) {
 		{
 			name: "trie has results fallback is never reached",
 			url:  "/suggest?q=pasta",
-			stub: stubSuggester{results: []Suggestion{
+			stub: stubSuggester{results: []d.Suggestion{
 				{ID: "1", Name: "Pasta"},
 				{ID: "2", Name: "Pasta Primavera"},
 			}},
 			wantStatus: http.StatusOK,
-			check: func(t *testing.T, body envelope[[]Suggestion]) {
+			check: func(t *testing.T, body envelope[[]d.Suggestion]) {
 				t.Helper()
 				if len(body.Data) != 2 {
 					t.Fatalf("got %d results, want 2", len(body.Data))
@@ -470,7 +470,7 @@ func TestSuggestHandler(t *testing.T) {
 			}
 
 			if tc.check != nil {
-				var body envelope[[]Suggestion]
+				var body envelope[[]d.Suggestion]
 				if err := json.NewDecoder(rr.Body).Decode(&body); err != nil {
 					t.Fatalf("decode response: %v", err)
 				}
