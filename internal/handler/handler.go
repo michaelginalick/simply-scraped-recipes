@@ -43,7 +43,7 @@ type Suggestion struct {
 
 // Suggester is implemented by any value that can return autocomplete suggestions for a prefix.
 type Suggester interface {
-	Search(prefix string) []Suggestion
+	Search(ctx context.Context, prefix string) ([]Suggestion, error)
 }
 
 const errMissingQuery = "missing q"
@@ -181,7 +181,13 @@ func SuggestHandler(s Suggester) http.HandlerFunc {
 			return
 		}
 
-		results := s.Search(q)
+		results, err := s.Search(r.Context(), sanitizeQuery(q))
+		if err != nil {
+			slog.Error("suggest search", "query", q, "error", err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
+
 		if results == nil {
 			results = []Suggestion{}
 		}

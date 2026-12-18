@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/michaelginalick/recipe-app/internal/domain"
 	"github.com/michaelginalick/recipe-app/internal/handler"
 	"github.com/michaelginalick/recipe-app/internal/links"
 	"github.com/michaelginalick/recipe-app/internal/middleware"
@@ -91,7 +92,7 @@ func main() {
 	mux.Handle("POST /recipe", mw.ThenFunc(handler.CreateHandler(recipeWriter)))
 
 	mux.Handle("GET /search", jsonMW.ThenFunc(handler.SearchHandler(reader)))
-	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(trieSuggester{recipeTrie})))
+	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(recipeSuggester{trie: recipeTrie, searcher: reader})))
 
 	mux.Handle("POST /jobs", jsonMW.ThenFunc(handler.SubmitJobHandler(jobSvc)))
 	mux.Handle("GET /jobs/{id}", jsonMW.ThenFunc(handler.GetJobHandler(reader)))
@@ -145,12 +146,41 @@ func buildTrie(reader *sqlstore.SQLReader) (*trie.Trie, error) {
 	return recipeTrie, nil
 }
 
-type trieSuggester struct{ t *trie.Trie }
+type recipeSearcher interface {
+	SearchRecipe(ctx context.Context, prefix string) ([]domain.Recipe, error)
+}
 
-func (ts trieSuggester) Search(prefix string) []handler.Suggestion {
-	res := ts.t.Search(prefix)
+type recipeSuggester struct {
+	trie     *trie.Trie
+	searcher recipeSearcher
+}
+
+func (s recipeSuggester) Search(ctx context.Context, prefix string) ([]handler.Suggestion, error) {
+	res := s.trie.Search(prefix)
+	if len(res) > 0 {
+		return trieSuggestionsToHandler(res), nil
+	}
+
+	recipes, err := s.searcher.SearchRecipe(ctx, prefix)
+	if err != nil {
+		return nil, fmt.Errorf("fallback search %q: %w", prefix, err)
+	}
+
+	return recipesToSuggestions(recipes), nil
+}
+
+func trieSuggestionsToHandler(res []trie.Suggestion) []handler.Suggestion {
 	out := make([]handler.Suggestion, len(res))
 	for i, r := range res {
+		out[i] = handler.Suggestion{ID: r.ID, Name: r.Name}
+	}
+
+	return out
+}
+
+func recipesToSuggestions(recipes []domain.Recipe) []handler.Suggestion {
+	out := make([]handler.Suggestion, len(recipes))
+	for i, r := range recipes {
 		out[i] = handler.Suggestion{ID: r.ID, Name: r.Name}
 	}
 

@@ -355,10 +355,11 @@ func TestGetJobHandler_InternalError(t *testing.T) {
 
 type stubSuggester struct {
 	results []Suggestion
+	err     error
 }
 
-func (s stubSuggester) Search(_ string) []Suggestion {
-	return s.results
+func (s stubSuggester) Search(_ context.Context, _ string) ([]Suggestion, error) {
+	return s.results, s.err
 }
 
 func TestSuggestHandler(t *testing.T) {
@@ -407,6 +408,50 @@ func TestSuggestHandler(t *testing.T) {
 				}
 				if len(body.Data) != 0 {
 					t.Errorf("got %d results, want 0", len(body.Data))
+				}
+			},
+		},
+		{
+			name:       "suggester error returns 500",
+			url:        "/suggest?q=pasta",
+			stub:       stubSuggester{err: errors.New("db error")},
+			wantStatus: http.StatusInternalServerError,
+		},
+		{
+			name:       "query of only special chars sanitizes to empty and returns 400",
+			url:        `/suggest?q="*;`,
+			stub:       stubSuggester{},
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name: "trie empty fallback returns results",
+			url:  "/suggest?q=new",
+			stub: stubSuggester{results: []Suggestion{
+				{ID: "5", Name: "New Cake"},
+			}},
+			wantStatus: http.StatusOK,
+			check: func(t *testing.T, body envelope[[]Suggestion]) {
+				t.Helper()
+				if len(body.Data) != 1 {
+					t.Fatalf("got %d results, want 1", len(body.Data))
+				}
+				if body.Data[0].Name != "New Cake" {
+					t.Errorf("got name %q, want %q", body.Data[0].Name, "New Cake")
+				}
+			},
+		},
+		{
+			name: "trie has results fallback is never reached",
+			url:  "/suggest?q=pasta",
+			stub: stubSuggester{results: []Suggestion{
+				{ID: "1", Name: "Pasta"},
+				{ID: "2", Name: "Pasta Primavera"},
+			}},
+			wantStatus: http.StatusOK,
+			check: func(t *testing.T, body envelope[[]Suggestion]) {
+				t.Helper()
+				if len(body.Data) != 2 {
+					t.Fatalf("got %d results, want 2", len(body.Data))
 				}
 			},
 		},
