@@ -92,7 +92,7 @@ func main() {
 	mux.Handle("POST /recipe", mw.ThenFunc(handler.CreateHandler(recipeWriter)))
 
 	mux.Handle("GET /search", jsonMW.ThenFunc(handler.SearchHandler(reader)))
-	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(recipeSuggester{t: recipeTrie, r: reader})))
+	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(recipeSuggester{trie: recipeTrie, searcher: reader})))
 
 	mux.Handle("POST /jobs", jsonMW.ThenFunc(handler.SubmitJobHandler(jobSvc)))
 	mux.Handle("GET /jobs/{id}", jsonMW.ThenFunc(handler.GetJobHandler(reader)))
@@ -151,17 +151,17 @@ type recipeSearcher interface {
 }
 
 type recipeSuggester struct {
-	t *trie.Trie
-	r recipeSearcher
+	trie     *trie.Trie
+	searcher recipeSearcher
 }
 
 func (s recipeSuggester) Search(ctx context.Context, prefix string) ([]handler.Suggestion, error) {
-	res := s.t.Search(prefix)
+	res := s.trie.Search(prefix)
 	if len(res) > 0 {
 		return trieSuggestionsToHandler(res), nil
 	}
 
-	recipes, err := s.r.SearchRecipe(ctx, prefix)
+	recipes, err := s.searcher.SearchRecipe(ctx, prefix)
 	if err != nil {
 		return nil, fmt.Errorf("fallback search %q: %w", prefix, err)
 	}

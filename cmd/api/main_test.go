@@ -69,7 +69,7 @@ func TestRecipeSuggesterSearch(t *testing.T) {
 				tr.Insert(ins.id, ins.name)
 			}
 
-			s := recipeSuggester{t: tr, r: tc.stubDB}
+			s := recipeSuggester{trie: tr, searcher: tc.stubDB}
 			got, err := s.Search(context.Background(), tc.prefix)
 
 			if tc.wantErr {
