@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/michaelginalick/recipe-app/internal/domain"
 	"github.com/michaelginalick/recipe-app/internal/handler"
 	"github.com/michaelginalick/recipe-app/internal/links"
 	"github.com/michaelginalick/recipe-app/internal/middleware"
@@ -145,33 +146,45 @@ func buildTrie(reader *sqlstore.SQLReader) (*trie.Trie, error) {
 	return recipeTrie, nil
 }
 
+type recipeSearcher interface {
+	SearchRecipe(ctx context.Context, prefix string) ([]domain.Recipe, error)
+}
+
 type recipeSuggester struct {
 	t *trie.Trie
-	r *sqlstore.SQLReader
+	r recipeSearcher
 }
 
 func (s recipeSuggester) Search(ctx context.Context, prefix string) ([]handler.Suggestion, error) {
 	res := s.t.Search(prefix)
 	if len(res) > 0 {
-		out := make([]handler.Suggestion, len(res))
-		for i, r := range res {
-			out[i] = handler.Suggestion{ID: r.ID, Name: r.Name}
-		}
-
-		return out, nil
+		return trieSuggestionsToHandler(res), nil
 	}
 
 	recipes, err := s.r.SearchRecipe(ctx, prefix)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("fallback search %q: %w", prefix, err)
 	}
 
+	return recipesToSuggestions(recipes), nil
+}
+
+func trieSuggestionsToHandler(res []trie.Suggestion) []handler.Suggestion {
+	out := make([]handler.Suggestion, len(res))
+	for i, r := range res {
+		out[i] = handler.Suggestion{ID: r.ID, Name: r.Name}
+	}
+
+	return out
+}
+
+func recipesToSuggestions(recipes []domain.Recipe) []handler.Suggestion {
 	out := make([]handler.Suggestion, len(recipes))
-	for i, rec := range recipes {
-		out[i] = handler.Suggestion{ID: rec.ID, Name: rec.Name}
+	for i, r := range recipes {
+		out[i] = handler.Suggestion{ID: r.ID, Name: r.Name}
 	}
 
-	return out, nil
+	return out
 }
 
 func openDB(dsn string, maxConns int) *sql.DB {
