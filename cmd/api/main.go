@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"github.com/michaelginalick/recipe-app/internal/middleware"
 	"github.com/michaelginalick/recipe-app/internal/service"
 	"github.com/michaelginalick/recipe-app/internal/sqlstore"
+	"github.com/michaelginalick/recipe-app/internal/suggest"
 	"github.com/michaelginalick/recipe-app/internal/trie"
 	"github.com/michaelginalick/recipe-app/migrations"
 	_ "modernc.org/sqlite"
@@ -65,12 +67,14 @@ func main() {
 	}
 
 	jobSvc := service.NewJobService(jobStore, sqlstore.NewSQLWriter(writeDB), maxJobs)
-	jobSvc.Start(context.Background())
+	jobSvc.Start(ctx)
 
-	recipeTrie, err := buildTrie(reader)
+	recipeTrie, err := newSeededTrie(ctx, reader)
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	suggester := suggest.New(recipeTrie, reader)
 
 	static, err := fs.Sub(staticFiles, assetsDirectory)
 	if err != nil {
@@ -92,7 +96,7 @@ func main() {
 	mux.Handle("POST /recipe", mw.ThenFunc(handler.CreateHandler(recipeWriter)))
 
 	mux.Handle("GET /search", jsonMW.ThenFunc(handler.SearchHandler(reader)))
-	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(recipeSuggester{trie: recipeTrie, searcher: reader})))
+	mux.Handle("GET /suggest", jsonMW.ThenFunc(handler.SuggestHandler(suggester)))
 
 	mux.Handle("POST /jobs", jsonMW.ThenFunc(handler.SubmitJobHandler(jobSvc)))
 	mux.Handle("GET /jobs/{id}", jsonMW.ThenFunc(handler.GetJobHandler(reader)))
@@ -124,67 +128,54 @@ func main() {
 	jobSvc.Stop()
 }
 
-func buildTrie(reader *sqlstore.SQLReader) (*trie.Trie, error) {
-	recipeTrie, err := trie.New()
+type recipeSeedReader interface {
+	AllRecipesForSeed(ctx context.Context) ([]domain.Recipe, error)
+}
+
+func newSeededTrie(ctx context.Context, reader recipeSeedReader) (*trie.Trie, error) {
+	start := time.Now()
+	trie, err := buildTrie()
+	if err != nil {
+		return nil, err
+	}
+	recipes, err := fetchRecipes(ctx, reader)
+	if err != nil {
+		return nil, err
+	}
+
+	slog.Info("request",
+		"method", "newSeededTrie",
+		"duration", time.Since(start),
+	)
+	t := seedTrie(recipes, trie)
+
+	return t, nil
+}
+
+func buildTrie() (*trie.Trie, error) {
+	t, err := trie.New()
 	if err != nil {
 		return nil, fmt.Errorf("cannot create Trie %v", err)
 	}
+	return t, nil
+}
 
-	recipes, err := reader.AllRecipesForSeed(context.Background())
+func fetchRecipes(ctx context.Context, reader recipeSeedReader) ([]domain.Recipe, error) {
+	r, err := reader.AllRecipesForSeed(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("seed trie: %w", err)
+		return nil, fmt.Errorf("cannot fetch recipes to seend trie %v", err)
 	}
+	return r, err
+}
 
-	for _, rec := range recipes {
-		recipeTrie.Insert(rec.ID, rec.Name)
-
-		for _, ing := range rec.Ingredients {
-			recipeTrie.InsertAs(rec.ID, ing.Name, rec.Name)
+func seedTrie(recipes []domain.Recipe, trie *trie.Trie) *trie.Trie {
+	for _, r := range recipes {
+		trie.Insert(r.ID, r.Name)
+		for _, ing := range r.Ingredients {
+			trie.InsertAs(r.ID, ing.Name, r.Name)
 		}
 	}
-
-	return recipeTrie, nil
-}
-
-type recipeSearcher interface {
-	SearchRecipe(ctx context.Context, prefix string) ([]domain.Recipe, error)
-}
-
-type recipeSuggester struct {
-	trie     *trie.Trie
-	searcher recipeSearcher
-}
-
-func (s recipeSuggester) Search(ctx context.Context, prefix string) ([]handler.Suggestion, error) {
-	res := s.trie.Search(prefix)
-	if len(res) > 0 {
-		return trieSuggestionsToHandler(res), nil
-	}
-
-	recipes, err := s.searcher.SearchRecipe(ctx, prefix)
-	if err != nil {
-		return nil, fmt.Errorf("fallback search %q: %w", prefix, err)
-	}
-
-	return recipesToSuggestions(recipes), nil
-}
-
-func trieSuggestionsToHandler(res []trie.Suggestion) []handler.Suggestion {
-	out := make([]handler.Suggestion, len(res))
-	for i, r := range res {
-		out[i] = handler.Suggestion{ID: r.ID, Name: r.Name}
-	}
-
-	return out
-}
-
-func recipesToSuggestions(recipes []domain.Recipe) []handler.Suggestion {
-	out := make([]handler.Suggestion, len(recipes))
-	for i, r := range recipes {
-		out[i] = handler.Suggestion{ID: r.ID, Name: r.Name}
-	}
-
-	return out
+	return trie
 }
 
 func openDB(dsn string, maxConns int) *sql.DB {
