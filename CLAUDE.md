@@ -1,5 +1,9 @@
 # Recipe App
 
+## Coding standards
+
+Read `CODING_STANDARDS.md` before writing or modifying any code.
+
 ## Agent skills
 
 ### Issue tracker
