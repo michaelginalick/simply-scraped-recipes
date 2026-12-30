@@ -47,3 +47,5 @@ crash.log
 
 # Claude project memory
 .claude/
+
+curl.sh
