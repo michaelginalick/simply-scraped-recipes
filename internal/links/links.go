@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +17,25 @@ import (
 	r "github.com/michaelginalick/recipe-app/internal/recipes"
 	"golang.org/x/net/html"
 )
+
+const (
+	schemeHTTPS = "https"
+)
+
+var blockedExtensions = []string{
+	".pdf", ".jpg", ".jpeg", ".png", ".gif",
+	".webp", ".svg", ".xml", ".css", ".js",
+}
+
+var blockedSegments = []string{
+	"/de/", "comments",
+	"/tag/", "/category/", "/author/",
+	"/search/", "/shop/", "/product/", "/cart/", "/checkout/",
+	"/account/", "/login/", "/register/", "/signup/",
+	"/about/", "/contact/", "/privacy", "/terms", "/faq/", "/disclaimer/",
+	"/feed/", "/sitemap", "/wp-admin/", "/wp-json/",
+	"/print/", "/subscribe/", "/newsletter/",
+}
 
 // RecipeParser extracts a Recipe from an HTML page body.
 type RecipeParser interface {
@@ -90,10 +110,7 @@ func (link *LinkClient) ExtractRecipeLinks(ctx context.Context, givenURL string)
 				}
 
 				fullURL := baseURL.ResolveReference(u)
-				if fullURL.Host != "" && hostsMatch(fullURL.Host, baseURL.Host) &&
-					len(fullURL.RawQuery) == 0 &&
-					!strings.Contains(fullURL.Path, "/de/") &&
-					!strings.Contains(fullURL.Path, "comments") {
+				if isRecipeLink(fullURL, baseURL, givenURL) {
 					urls = append(urls, fullURL)
 				}
 			}
@@ -163,4 +180,46 @@ func forEachNode(n *html.Node, pre, post func(n *html.Node)) {
 	if post != nil {
 		post(n)
 	}
+}
+
+func isRecipeLink(fullURL *url.URL, baseURL *url.URL, givenURL string) bool {
+	if fullURL.Host == "" || !hostsMatch(fullURL.Host, baseURL.Host) {
+		return false
+	}
+
+	if len(fullURL.RawQuery) != 0 {
+		return false
+	}
+
+	if fullURL.Fragment != "" {
+		return false
+	}
+
+	if hasBlockedExtension(fullURL.Path) || hasBlockedSegment(fullURL.Path) {
+		return false
+	}
+
+	if fullURL.Scheme != schemeHTTPS || fullURL.String() == givenURL {
+		return false
+	}
+
+	return true
+}
+
+func hasBlockedExtension(path string) bool {
+	lower := strings.ToLower(path)
+	return slices.ContainsFunc(blockedExtensions, func(ext string) bool {
+		return strings.HasSuffix(lower, ext)
+	})
+}
+
+func hasBlockedSegment(path string) bool {
+	return slices.ContainsFunc(blockedSegments, func(seg string) bool {
+		return strings.Contains(path, seg)
+	}) || isPaginationPath(path)
+}
+
+func isPaginationPath(path string) bool {
+	_, after, found := strings.Cut(path, "/page/")
+	return found && len(after) > 0 && after[0] >= '0' && after[0] <= '9'
 }
